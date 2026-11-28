@@ -23,6 +23,7 @@ To add a pipeline, add a repository entry to `local.pipelines` and a matching
 `pipelines/<slug>.yml` bootstrap template. Set `default_team_id` for creation and
 `create_webhook = true` to manage its GitHub App webhook. The initial team gets
 Manage Build and Read access; further team associations require separate management.
+The Buildkite GitHub App must have access to repositories with managed webhooks.
 
 ## Buildtools presubmit
 
@@ -77,6 +78,19 @@ tofu apply buildkite.tfplan
 Declarative import blocks associate resources with their Buildkite identities
 and can remain after import. Check the plan for unintended changes to provider
 settings, team assignments, and webhooks before applying.
+
+If existing state still uses `buildkite_pipeline.rules_lint`, migrate that
+address before the first apply with shared pipeline resources:
+
+```sh
+tofu state mv 'buildkite_pipeline.rules_lint' 'buildkite_pipeline.pipelines["rules-lint"]'
+```
+
+Inspect and back up the existing state first. Run this migration only when the
+old address exists and the new address is absent. Removing the old resource
+address from configuration also removes its `prevent_destroy` protection; the
+import block at the new address does not migrate old state. After migration,
+require a reviewed plan with no rules-lint deletion or replacement before apply.
 
 Commit `.terraform.lock.hcl`. State uses the local backend; keep it private and
 backed up. Configure shared state with locking before multiple people or CI apply

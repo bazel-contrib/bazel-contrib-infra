@@ -125,6 +125,17 @@ locals {
       # Create a GitHub App webhook for this repository through Buildkite.
       create_webhook = true
     }
+    tar-bzl = {
+      color       = "#D1C4E9"
+      emoji       = ":package:"
+      name        = "tar.bzl"
+      description = "Build and test Bazel tar archive rules"
+      repository  = "https://github.com/bazel-contrib/tar.bzl.git"
+      # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
+      default_team_id = data.buildkite_team.everyone.id
+      # Create a GitHub App webhook for this repository through Buildkite.
+      create_webhook = true
+    }
   }
 
   pipeline_settings = {
@@ -159,7 +170,8 @@ resource "buildkite_pipeline" "pipelines" {
   provider_settings          = each.value.provider_settings
   # Render the shared presubmit transform into bootstrap YAML before sending it to Buildkite.
   steps = chomp(templatefile("${path.module}/pipelines/${each.key}.yml", {
-    presubmit_expression = indent(8, chomp(file("${path.module}/pipelines/bazelci.yq")))
+    # Buildkite expands dollars in stored commands before the shell invokes yq.
+    presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
   }))
 
   lifecycle {
