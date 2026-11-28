@@ -142,6 +142,34 @@ def resources(values):
     return result
 
 
+def persisted_state(snapshot):
+    # Planning can populate prior_state through imports/data lookups. Read the
+    # actual backend snapshot first so those additions cannot fake migration.
+    if (
+        not snapshot.get("lineage")
+        or type(snapshot.get("serial")) is not int
+        or snapshot["serial"] < 1
+    ):
+        raise Refusal("Existing persisted backend snapshot required before planning")
+    addresses = set()
+    for resource in snapshot.get("resources", []):
+        if resource.get("mode") != "managed":
+            continue
+        prefix = resource.get("module", "")
+        base = (
+            (prefix + "." if prefix else "") + resource["type"] + "." + resource["name"]
+        )
+        for instance in resource.get("instances", []):
+            address = base
+            if "index_key" in instance:
+                address += "[" + json.dumps(instance["index_key"]) + "]"
+            addresses.add(address)
+    if not EXISTING_MANAGED_ADDRESSES.issubset(addresses):
+        raise Refusal(
+            "Original backend snapshot must contain existing managed identities before planning"
+        )
+
+
 def safe_plan(plan):
     previous = resources(
         plan.get("prior_state", {}).get("values", {}).get("root_module", {})
@@ -221,6 +249,9 @@ def apply(env):
             locked_backend(json.loads(metadata.read_text()))
             run(["tofu", "validate", "-no-color"], stdout=log, env=command_env)
             summary("Shared locking backend and configuration verified")
+            snapshot = json.loads(run(["tofu", "state", "pull"], env=command_env))
+            persisted_state(snapshot)
+            summary("Persisted managed state verified before planning")
             saved = str(directory / "reviewed.tfplan")
             # Bound contention while retaining backend locking for both commands.
             run(

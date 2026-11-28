@@ -7,12 +7,23 @@ identity. Do not merge or enable this workflow until those prerequisites are
 resolved and reviewed. No backend resource, migration, or credential is created
 by this change.
 
+**Unresolved review blocker:** emergency state recovery must be implemented for
+the owner-approved private recovery channel before activation. OpenTofu can
+write `errored.tfstate` or emit emergency state when backend persistence fails
+after resource changes. The current hosted-runner teardown does not preserve
+that recovery material durably. Do not activate this draft as-is. Backend,
+identity, and private recovery destination remain one unresolved hosting design
+decision; do not choose a new storage service or expose plaintext state publicly.
+
 ## Flow and trust
 
 1. Pull requests run offline apply-gate tests and OpenTofu format/schema checks.
    They receive no provider/backend credentials. There is no
    `pull_request_target`, privileged `workflow_run`, or manual apply trigger.
-2. Relevant pushes to main run the same validation. Apply additionally requires
+2. Every push to main runs the same validation, including documentation-only
+   pushes. There is intentionally no push path filter: otherwise a newer docs
+   merge could supersede an infrastructure run without scheduling a replacement
+   to apply cumulative configuration. Apply additionally requires
    repository variable `AUTO_APPLY_ENABLED=true` and the `infrastructure`
    environment. The disabled/queued/failed/successful job is visible in Actions.
 3. The apply script requires a protected default branch, the exact checked-out
@@ -29,7 +40,9 @@ by this change.
    This allowlist verifies documented locking mechanisms; it does not select or
    provision any of them. Both plan and apply retain `-lock=true` and a five-minute
    contention timeout; no force-unlock path exists.
-6. A saved plan must retain the existing organization, rules-lint, and tar-bzl
+6. Pull and validate the original persisted backend snapshot before planning.
+   Declarative imports/data lookups can populate a plan's `prior_state`, so that
+   field alone does not prove state migration. A saved plan must also retain the existing organization, rules-lint, and tar-bzl
    managed state addresses, have no old `rules_lint` address, and have no
    delete/replacement/forget/state move. Empty, unrelated, or data-only state is
    not treated as permission to recreate
@@ -40,11 +53,13 @@ by this change.
 8. Apply the exact saved plan. A competing state update makes it stale and fails
    rather than replanning or disabling locking. Provider failures fail the run.
 
-Plan/state contents and raw provider output remain in a private temporary runner
+Plan/state contents and raw provider output currently remain in a private temporary runner
 directory, are deleted after the run, and are never uploaded or printed in this
 public repository. The step summary records only fixed phase/status messages and
 the applied revision. The workflow intentionally exposes no raw diagnostic log;
 an owner must diagnose sensitive provider failures in an approved private context.
+This redaction is not durable recovery; the unresolved emergency-state blocker
+above must be addressed before any activation.
 No state or provider cache is shared through Actions artifacts/caches.
 
 ## Credentials and activation decisions

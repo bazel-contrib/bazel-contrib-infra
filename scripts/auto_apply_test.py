@@ -57,6 +57,28 @@ class AutoApplyTest(unittest.TestCase):
             }
         ]
         self.backend = {"backend": {"type": "s3", "config": {"use_lockfile": True}}}
+        self.snapshot = {
+            "version": 4,
+            "lineage": "test-lineage",
+            "serial": 3,
+            "resources": [
+                {
+                    "mode": "managed",
+                    "type": "buildkite_organization",
+                    "name": "settings",
+                    "instances": [{}],
+                },
+                {
+                    "mode": "managed",
+                    "type": "buildkite_pipeline",
+                    "name": "pipelines",
+                    "instances": [
+                        {"index_key": "rules-lint"},
+                        {"index_key": "tar-bzl"},
+                    ],
+                },
+            ],
+        }
         self.plan = {
             "prior_state": {
                 "values": {
@@ -123,6 +145,9 @@ class AutoApplyTest(unittest.TestCase):
             (data / "terraform.tfstate").write_text(json.dumps(self.backend))
         if phase == "show":
             return json.dumps(self.plan)
+        if phase == "state":
+            self.assertEqual(args, ["tofu", "state", "pull"])
+            return json.dumps(self.snapshot)
         return ""
 
     def fake_github(self, path):
@@ -150,7 +175,9 @@ class AutoApplyTest(unittest.TestCase):
 
     def test_applies_only_saved_locked_plan_after_all_gates(self):
         self.execute()
-        self.assertEqual(self.phases(), ["init", "validate", "plan", "show", "apply"])
+        self.assertEqual(
+            self.phases(), ["init", "validate", "state", "plan", "show", "apply"]
+        )
         plan = next(c for c in self.commands if c[:2] == ["tofu", "plan"])
         apply = next(c for c in self.commands if c[:2] == ["tofu", "apply"])
         self.assertIn("-lockfile=readonly", self.commands[2])
@@ -234,6 +261,45 @@ class AutoApplyTest(unittest.TestCase):
         self.execute()
         self.assertNotIn("apply", self.phases())
 
+    def test_newer_docs_merge_can_apply_cumulative_configuration(self):
+        # The workflow schedules every main push, including docs-only merge B
+        # that superseded an earlier infrastructure merge A.
+        self.env["GITHUB_SHA"] = HEAD
+        self.checkout = HEAD
+        self.pr["merge_commit_sha"] = HEAD
+        self.refs = [HEAD, HEAD]
+        self.execute()
+        self.assertIn("apply", self.phases())
+        self.assertIn(f"Applied reviewed merged revision {HEAD}", self.messages)
+
+    def test_import_populated_plan_cannot_fake_persisted_state(self):
+        # Even though plan.prior_state includes all required managed identities,
+        # an actually empty original backend must abort before invoking plan.
+        self.snapshot["resources"] = []
+        with self.assertRaisesRegex(auto_apply.Refusal, "Original backend snapshot"):
+            self.execute()
+        self.assertEqual(self.phases(), ["init", "validate", "state"])
+
+    def test_unmigrated_backend_snapshot_rejected(self):
+        for snapshot in (
+            {},
+            {"lineage": "test-lineage", "serial": 0},
+            {
+                "lineage": "test-lineage",
+                "serial": 1,
+                "resources": [
+                    {
+                        "mode": "data",
+                        "type": "buildkite_team",
+                        "name": "everyone",
+                        "instances": [{}],
+                    }
+                ],
+            },
+        ):
+            with self.subTest(snapshot=snapshot), self.assertRaises(auto_apply.Refusal):
+                auto_apply.persisted_state(snapshot)
+
     def test_missing_credentials(self):
         del self.env["BUILDKITE_API_TOKEN"]
         with self.assertRaisesRegex(auto_apply.Refusal, "credential missing"):
@@ -316,7 +382,7 @@ class AutoApplyTest(unittest.TestCase):
                     auto_apply.generator_prerequisites(self.plan)
 
     def test_init_validate_plan_and_apply_fail_closed(self):
-        for phase in ("init", "validate", "plan", "apply"):
+        for phase in ("init", "validate", "state", "plan", "apply"):
             with self.subTest(phase=phase):
                 self.failure = phase
                 self.refs = [SHA, SHA]
