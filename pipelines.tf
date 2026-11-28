@@ -114,6 +114,17 @@ locals {
       description = "Run static analysis tools with Bazel"
       repository  = "https://github.com/bazel-contrib/rules_lint.git"
     }
+    buildtools = {
+      color       = "#B3E5FC"
+      emoji       = ":wrench:"
+      name        = "buildtools"
+      description = "Build and test Bazel buildtools"
+      repository  = "https://github.com/bazel-contrib/buildtools.git"
+      # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
+      default_team_id = data.buildkite_team.everyone.id
+      # Create a GitHub App webhook for this repository through Buildkite.
+      create_webhook = true
+    }
     tar-bzl = {
       color       = "#D1C4E9"
       emoji       = ":package:"
@@ -157,7 +168,11 @@ resource "buildkite_pipeline" "pipelines" {
   cancel_intermediate_builds = each.value.cancel_intermediate_builds
   default_team_id            = each.value.default_team_id
   provider_settings          = each.value.provider_settings
-  steps                      = chomp(file("${path.module}/pipelines/${each.key}.yml"))
+  # Render the shared presubmit transform into bootstrap YAML before sending it to Buildkite.
+  steps = chomp(templatefile("${path.module}/pipelines/${each.key}.yml", {
+    # Buildkite expands dollars in stored commands before the shell invokes yq.
+    presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
+  }))
 
   lifecycle {
     prevent_destroy = true
