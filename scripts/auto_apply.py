@@ -15,6 +15,11 @@ import tempfile
 from pathlib import Path
 
 REPOSITORY = "bazel-contrib/bazel-contrib-infra"
+EXISTING_MANAGED_ADDRESSES = {
+    "buildkite_organization.settings",
+    'buildkite_pipeline.pipelines["rules-lint"]',
+    'buildkite_pipeline.pipelines["tar-bzl"]',
+}
 
 
 class Refusal(Exception):
@@ -146,6 +151,15 @@ def safe_plan(plan):
     if any(r["address"] == "buildkite_pipeline.rules_lint" for r in previous):
         raise Refusal(
             "Old rules-lint address requires owner migration before activation"
+        )
+    addresses = {
+        resource["address"]
+        for resource in previous
+        if resource.get("mode") == "managed"
+    }
+    if not EXISTING_MANAGED_ADDRESSES.issubset(addresses):
+        raise Refusal(
+            "Migrated state must retain existing organization and pipeline identities"
         )
     for change in plan.get("resource_changes", []):
         actions = change.get("change", {}).get("actions", [])

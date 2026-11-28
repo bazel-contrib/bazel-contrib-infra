@@ -29,8 +29,10 @@ by this change.
    This allowlist verifies documented locking mechanisms; it does not select or
    provision any of them. Both plan and apply retain `-lock=true` and a five-minute
    contention timeout; no force-unlock path exists.
-6. A saved plan must include existing state, no old `rules_lint` address, and no
-   delete/replacement. Missing state is not treated as permission to recreate
+6. A saved plan must retain the existing organization, rules-lint, and tar-bzl
+   managed state addresses, have no old `rules_lint` address, and have no
+   delete/replacement/forget/state move. Empty, unrelated, or data-only state is
+   not treated as permission to recreate
    existing infrastructure. Address/backend migrations stay owner operations.
 7. Before applying pipeline configurations that invoke `.buildkite/pipeline.py`,
    verify the upstream default-branch tree contains that file as executable.

@@ -62,7 +62,18 @@ class AutoApplyTest(unittest.TestCase):
                 "values": {
                     "root_module": {
                         "resources": [
-                            {"address": "buildkite_organization.settings"},
+                            {
+                                "mode": "managed",
+                                "address": "buildkite_organization.settings",
+                            },
+                            {
+                                "mode": "managed",
+                                "address": 'buildkite_pipeline.pipelines["rules-lint"]',
+                            },
+                            {
+                                "mode": "managed",
+                                "address": 'buildkite_pipeline.pipelines["tar-bzl"]',
+                            },
                         ]
                     }
                 }
@@ -251,7 +262,16 @@ class AutoApplyTest(unittest.TestCase):
         self.assertEqual(self.phases(), ["init"])
 
     def test_empty_old_or_destructive_state_never_applies(self):
-        for change in ("empty", "old", "delete", "replace", "forget", "move"):
+        for change in (
+            "empty",
+            "old",
+            "delete",
+            "replace",
+            "forget",
+            "move",
+            "data-only",
+            "wrong-state",
+        ):
             plan = copy.deepcopy(self.plan)
             if change == "empty":
                 plan["prior_state"] = {}
@@ -263,6 +283,13 @@ class AutoApplyTest(unittest.TestCase):
                 plan["resource_changes"][0]["previous_address"] = "old.address"
             elif change == "forget":
                 plan["resource_changes"][0]["change"]["actions"] = ["forget"]
+            elif change in {"data-only", "wrong-state"}:
+                plan["prior_state"]["values"]["root_module"]["resources"] = [
+                    {
+                        "mode": "data" if change == "data-only" else "managed",
+                        "address": "unrelated.resource",
+                    }
+                ]
             else:
                 plan["resource_changes"][0]["change"]["actions"] = (
                     ["delete", "create"] if change == "replace" else ["delete"]
