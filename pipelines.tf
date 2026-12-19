@@ -125,6 +125,17 @@ locals {
       # Create a GitHub App webhook for this repository through Buildkite.
       create_webhook = true
     }
+    rules-python = {
+      color       = "#3776AB"
+      emoji       = ":python:"
+      name        = "rules_python"
+      description = "Build and test Bazel Python rules"
+      repository  = "https://github.com/bazel-contrib/rules_python.git"
+      # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
+      default_team_id = data.buildkite_team.everyone.id
+      # Create a GitHub App webhook for this repository through Buildkite.
+      create_webhook = true
+    }
     tar-bzl = {
       color       = "#D1C4E9"
       emoji       = ":package:"
