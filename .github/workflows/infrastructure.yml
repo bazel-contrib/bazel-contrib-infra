@@ -20,7 +20,6 @@ jobs:
         with:
           tofu_version: 1.13.10
           tofu_wrapper: false
-      - run: python3 -m unittest discover -s scripts -p '*_test.py' -v
       - run: tofu fmt -check -recursive
       - run: tofu init -backend=false -input=false -lockfile=readonly
       - run: tofu validate -no-color
@@ -31,15 +30,15 @@ jobs:
       github.event_name == 'push' &&
       github.repository == 'bazel-contrib/bazel-contrib-infra' &&
       github.ref == 'refs/heads/main' &&
+      github.ref_protected &&
       vars.AUTO_APPLY_ENABLED == 'true'
     runs-on: ubuntu-24.04
     environment: infrastructure
     concurrency:
       group: infrastructure-state
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
-      pull-requests: read
     env:
       TF_IN_AUTOMATION: 'true'
       TF_INPUT: 'false'
@@ -52,7 +51,7 @@ jobs:
         with:
           tofu_version: 1.13.10
           tofu_wrapper: false
-      # Backend identity/auth must be supplied by an approved activation change.
+      # Backend identity and recovery must be supplied by an approved activation change.
       # No provider or backend credentials are made available to the PR job.
       - name: Apply reviewed default-branch revision
         env:

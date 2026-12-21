@@ -8,6 +8,5 @@ terraform.tfvars
 crash.log
 crash.*.log
 .env
-__pycache__/
 
 # Commit .terraform.lock.hcl after tofu init.

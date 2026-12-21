@@ -1,127 +1,85 @@
 # Automatic infrastructure apply
 
-This draft implements a real saved-plan apply after a reviewed pull request is
-merged to the default branch. It is **not activated**. The current repository
-still has local state and no approved shared backend declaration or CI backend
-identity. Do not merge or enable this workflow until those prerequisites are
-resolved and reviewed. No backend resource, migration, or credential is created
-by this change.
+Automatic apply is disabled. Before enabling it, the infrastructure owner must
+approve and configure the shared backend, migrate the existing state, set up CI
+credentials and private state recovery, and verify GitHub's rules for `main`.
 
-**Unresolved review blocker:** emergency state recovery must be implemented for
-the owner-approved private recovery channel before activation. OpenTofu can
-write `errored.tfstate` or emit emergency state when backend persistence fails
-after resource changes. The current hosted-runner teardown does not preserve
-that recovery material durably. Do not activate this draft as-is. Backend,
-identity, and private recovery destination remain one unresolved hosting design
-decision; do not choose a new storage service or expose plaintext state publicly.
+## How it runs
 
-## Flow and trust
+Pull requests run OpenTofu format and configuration checks without infrastructure
+credentials. Every push to `main` runs those same checks. A documentation merge
+can then deploy any earlier infrastructure changes that are still pending.
 
-1. Pull requests run offline apply-gate tests and OpenTofu format/schema checks.
-   They receive no provider/backend credentials. There is no
-   `pull_request_target`, privileged `workflow_run`, or manual apply trigger.
-2. Every push to main runs the same validation, including documentation-only
-   pushes. There is intentionally no push path filter: otherwise a newer docs
-   merge could supersede an infrastructure run without scheduling a replacement
-   to apply cumulative configuration. Apply additionally requires
-   repository variable `AUTO_APPLY_ENABLED=true` and the `infrastructure`
-   environment. The disabled/queued/failed/successful job is visible in Actions.
-3. The apply script requires a protected default branch, the exact checked-out
-   push SHA, an associated merged
-   PR targeting this repository's default branch, and a human approval of the
-   final PR head. Author/bot approvals, dismissed approvals, and unresolved human
-   change requests do not qualify. Direct pushes cannot apply.
-4. One concurrency group serializes applies without canceling an active apply.
-   Pending runs may be coalesced/reordered by Actions. Runs superseded before
-   planning or before apply skip, preventing older pending runs reverting state.
-5. OpenTofu initializes the committed backend without migrating state. The script
-   rejects local/unknown backends and requires shared locking: GCS/Azure native
-   locks, or S3 with `use_lockfile=true` or an existing DynamoDB lock table.
-   This allowlist verifies documented locking mechanisms; it does not select or
-   provision any of them. Both plan and apply retain `-lock=true` and a five-minute
-   contention timeout; no force-unlock path exists.
-6. Pull and validate the original persisted backend snapshot before planning.
-   Declarative imports/data lookups can populate a plan's `prior_state`, so that
-   field alone does not prove state migration. A saved plan must also retain the existing organization, rules-lint, and tar-bzl
-   managed state addresses, have no old `rules_lint` address, and have no
-   delete/replacement/forget/state move. Empty, unrelated, or data-only state is
-   not treated as permission to recreate
-   existing infrastructure. Address/backend migrations stay owner operations.
-7. Before applying pipeline configurations that invoke `.buildkite/pipeline.py`,
-   verify the upstream default-branch tree contains that file as executable.
-   Foreign code is inspected as metadata, never executed with apply credentials.
-8. Apply the exact saved plan. A competing state update makes it stale and fails
-   rather than replanning or disabling locking. Provider failures fail the run.
+GitHub's rules for `main` enforce reviews and required checks. The apply job runs
+only for a push to protected `main` in this repository, with
+`AUTO_APPLY_ENABLED=true` and the `infrastructure` environment. Its concurrency
+group queues up to 100 jobs and allows one apply job at a time. Each job checks
+the current commit on `main` before planning and again before applying. If it
+was superseded, its summary links the decision to the newer commit SHA.
 
-Plan/state contents and raw provider output currently remain in a private temporary runner
-directory, are deleted after the run, and are never uploaded or printed in this
-public repository. The step summary records only fixed phase/status messages and
-the applied revision. The workflow intentionally exposes no raw diagnostic log;
-an owner must diagnose sensitive provider failures in an approved private context.
-This redaction is not durable recovery; the unresolved emergency-state blocker
-above must be addressed before any activation.
-No state or provider cache is shared through Actions artifacts/caches.
+The job checks for a shared backend with locking and reads the saved state
+before planning. It refuses to proceed if the existing organization, rules-lint,
+or tar-bzl resource is missing from state, if rules-lint still uses its old
+resource address, or if the plan would delete, replace, forget, or move a resource.
+It applies the exact saved plan with locking enabled. A state change between
+planning and applying can invalidate the plan.
 
-## Credentials and activation decisions
+A Buildkite pipeline can be configured before its repository lands the workflow
+file it calls. When that file lands, run the pipeline to verify it can upload and
+run jobs.
 
-Discovery found no repository Actions secrets, variables, or deployment
-environments. Organization credential inventory was inaccessible, so organization
-availability is **unproven**, not assumed absent. No existing infrastructure apply
-service or backend was established by repository/org source searches.
+## Before enabling
 
-An authorized owner must first identify the authoritative existing state and
-approve its shared backend, locking configuration, and workload identity. That
-choice is unresolved. Supply the actual backend declaration and least-privilege
-cloud auth in a separately reviewed activation change; do not copy laptop
-credentials or assume cloud resources exist. If an existing apply service is
-identified, integrate there instead of activating a second writer.
+1. Configure the rules for `main` to require a pull request, approval of its
+   latest changes, and the `validate` check. Verify direct pushes are blocked,
+   review who can bypass the rules, and protect changes to workflow code. Restrict
+   the `infrastructure` environment to `main` deployments. The workflow checks
+   that branch protection is present. The repository rules determine what that
+   protection requires.
+2. Identify and back up the existing authoritative state. Approve a shared
+   backend and CI identity, then migrate the state and any old resource
+   addresses under the infrastructure owner's direction. Verify resource IDs
+   and state lineage privately. Use a backend with locking and prove that a
+   second client cannot write while the lock is held.
+3. Set `BUILDKITE_API_TOKEN` in the `infrastructure` environment with the
+   permissions listed in the [README](../README.md#use). Give the apply job
+   access to the approved backend state and lock. Keep these credentials out of
+   the validation job.
+4. Implement a private recovery destination before enabling apply. OpenTofu can
+   change Buildkite and then fail to save state. If that happens, it can leave
+   `errored.tfstate` in the runner workspace or emit emergency state in command
+   output. The current draft does not preserve either after the runner shuts
+   down. Capture recovery material before teardown and keep it out of public
+   logs and artifacts.
+5. In a test environment, merge a reviewed change and verify the real workflow
+   updates a disposable Buildkite pipeline, saves its state, and leaves a
+   working pipeline. Also verify lock contention, private state recovery, and
+   that delayed older runs cannot displace the run for the newest commit.
+   Enable apply after the owner reviews the results.
 
-Then, with explicit migration/activation authorization:
+## When a run fails or skips
 
-- Back up and migrate the authoritative existing state, including any required
-  address move, preserving resource identity. Verify lineage/serial privately and
-  verify the migrated plan contains no unexpected recreation/deletion. This
-  workflow never performs migration or imports empty state as a substitute.
-- Prove two clients contend on the same state lock and a lock failure cannot
-  reach apply. Static tests are not evidence of live backend locking.
-- Before activation, the owner must configure default-branch protection requiring
-  reviewed pull requests and validation, including changes to privileged workflow
-  code. Current main is unprotected; runtime refuses it. Configure the
-  `infrastructure` environment for protected default-branch deployments only.
-  Scope its Buildkite credential to bazel-contrib and the provider-required
-  operations listed in README; backend identity gets only state/lock operations
-  for the approved state location. Supply credentials only to the apply job.
-  Add narrowly scoped OIDC permissions/auth only after a real identity is known.
-- Ensure reviewed-merge requirements are satisfied and the upstream generator
-  prerequisites have landed. Confirm queue tools/access and webhook permissions
-  before enabling new pipelines.
-- Review CodeRabbit and required CI on this draft's current head; review and merge
-  the final activation change, then set the enable variable through the owner.
-  No manual apply is part of this task's current authorization.
-- Capture the first actual automatic run's reviewed commit, state-lock evidence,
-  result, and real pipeline execution. Green tests, a plan, or merging this draft
-  do not prove deployment. Keep the issue open until real apply evidence exists.
+Open **Actions → Infrastructure** and open the run's summary. If it says a newer
+commit superseded this run, check the run for the SHA shown in the summary. If
+there is no successful apply for the current commit, ask a repository maintainer
+to check for validation failures, canceled jobs, or a disabled apply setting.
 
-For a failed run, retain its failure status and fix the cause in a reviewed PR.
-Rerun an existing eligible run only through normal Actions controls. Superseded
-commits skip. Disable `AUTO_APPLY_ENABLED` to stop future applies; do not cancel a
-live apply, delete state, disable locking, or force-unlock to recover capacity.
+For a failure during initialization, state checks, or planning, send the run URL
+and summary to the infrastructure owner. If the job reached **Applying the saved
+plan**, Buildkite may already have changed. Wait for the owner to compare saved
+state with Buildkite and confirm it is safe to retry. Changing
+`AUTO_APPLY_ENABLED` stops future apply jobs from being admitted. Already queued
+or running jobs need to be checked in Actions.
 
-## Local validation (no infrastructure apply)
+## Local validation
 
 ```sh
-python3 -m unittest discover -s scripts -p '*_test.py' -v
 tofu fmt -check -recursive
 tofu init -backend=false -input=false -lockfile=readonly
 tofu validate -no-color
 ```
 
-Tests fake all infrastructure commands and cover success ordering, locked saved
-plans, forks/manual events/direct pushes, approval checks, stale revisions,
-missing credentials, local/unlocked backends, empty/old/destructive state,
-generator prerequisites, and failures. They do not claim real deployment.
-
-Backend references: [locking](https://opentofu.org/docs/language/state/locking/),
+Backend documentation: [locking](https://opentofu.org/docs/language/state/locking/),
 [S3](https://opentofu.org/docs/language/settings/backends/s3/),
-[GCS](https://opentofu.org/docs/language/settings/backends/gcs/), and
-[Azure](https://opentofu.org/docs/language/settings/backends/azurerm/).
+[GCS](https://opentofu.org/docs/language/settings/backends/gcs/),
+and [Azure](https://opentofu.org/docs/language/settings/backends/azurerm/).
