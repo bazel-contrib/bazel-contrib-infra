@@ -3,4 +3,4 @@ steps:
     key: setup
     command: |
       set -euo pipefail
-      .buildkite/pipeline.py | buildkite-agent pipeline upload
+      dev/buildkite/pipeline.py | buildkite-agent pipeline upload
