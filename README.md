@@ -58,6 +58,12 @@ with `@sh` support; the buildifier step needs Docker.
 
 ## Use
 
+The [automatic apply draft and activation prerequisites](docs/automatic-apply.md)
+describe the post-merge workflow. It remains disabled until an authorized owner
+approves shared state, locking, credentials, and activation. The local/manual
+instructions below describe the existing process, not authorization to migrate
+state or apply infrastructure.
+
 Install OpenTofu >= 1.11 and < 2.0. The `buildkite/buildkite` provider needs an
 organization administrator API token authorized for `bazel-contrib` with:
 
