@@ -7,8 +7,10 @@ steps:
       set -euo pipefail
       scratch="$$(mktemp -d)"
       trap 'rm -rf "$$scratch"' EXIT
+      apt-get update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3-venv
       python3 -m venv "$$scratch/venv"
-      "$$scratch/venv/bin/python" -m pip -q install PyYAML==6.0.5 requests==2.34.2
+      "$$scratch/venv/bin/python" -m pip --disable-pip-version-check -q install PyYAML==6.0.5 requests==2.34.2
       curl -fsSL --retry 3 https://raw.githubusercontent.com/bazelbuild/continuous-integration/c075f51e04c1055940a3b07ac6db25a38af9da27/buildkite/bazelci.py -o "$$scratch/bazelci.py"
 
       # BazelCI resolves its cloud project at import time and rejects other orgs.
