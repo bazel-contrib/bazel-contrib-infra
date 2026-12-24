@@ -146,11 +146,11 @@ locals {
         # Stop orphaned builds and prevent late events on closed/merged PRs.
         cancel_deleted_branch_builds         = true
         skip_builds_for_closed_pull_requests = true
-        # Skip draft PRs unless labeled `presubmit-run-draft` (or marked ready for review).
-        # Trigger immediately when `presubmit-run-draft` is added to a draft PR, while ignoring
+        # Skip draft PRs unless labeled `presubmit-auto-run` (or marked ready for review).
+        # Trigger immediately when `presubmit-auto-run` is added to a draft PR, while ignoring
         # unrelated label changes, label removals, and label events on non-draft PRs.
         filter_enabled                                = true
-        filter_condition                              = "(build.pull_request.label == null && build.pull_request.draft != true) || ((build.pull_request.label == null || (build.pull_request.label == 'presubmit-run-draft' && build.pull_request.draft == true)) && build.pull_request.labels != null && build.pull_request.labels includes 'presubmit-run-draft')"
+        filter_condition                              = "(build.pull_request.label == null && build.pull_request.draft != true) || ((build.pull_request.label == null || (build.pull_request.label == 'presubmit-auto-run' && build.pull_request.draft == true)) && build.pull_request.labels != null && build.pull_request.labels includes 'presubmit-auto-run')"
         build_pull_request_labels_changed             = true
         build_pull_request_ready_for_review           = true
         build_pull_request_reopened                   = true
