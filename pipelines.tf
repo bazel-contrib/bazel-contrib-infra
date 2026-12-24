@@ -109,14 +109,14 @@ locals {
   pipelines = {
     rules-lint = {
       color       = "#FFDAB9"
-      emoji       = ":ladybug:"
+      emoji       = ":broom:"
       name        = "rules_lint"
       description = "Run static analysis tools with Bazel"
       repository  = "https://github.com/bazel-contrib/rules_lint.git"
     }
     buildtools = {
       color       = "#B3E5FC"
-      emoji       = ":wrench:"
+      emoji       = ":toolbox:"
       name        = "buildtools"
       description = "Build and test Bazel buildtools"
       repository  = "https://github.com/bazel-contrib/buildtools.git"
@@ -138,7 +138,7 @@ locals {
     }
     tar-bzl = {
       color       = "#D1C4E9"
-      emoji       = ":package:"
+      emoji       = ":file_cabinet:"
       name        = "tar.bzl"
       description = "Build and test Bazel tar archive rules"
       repository  = "https://github.com/bazel-contrib/tar.bzl.git"
@@ -166,47 +166,47 @@ locals {
   bcr_pipelines = {
     yq-bzl = {
       color       = "#C6DBEF"
-      emoji       = ":mag:"
+      emoji       = ":yaml:"
       name        = "yq.bzl"
       description = "Rehearse BCR presubmit on Linux, macOS, and Windows"
       repository  = "https://github.com/bazel-contrib/yq.bzl.git"
     }
     jq-bzl = {
       color       = "#D5E8D4"
-      emoji       = ":mag:"
+      emoji       = ":json:"
       name        = "jq.bzl"
       description = "Run the BCR presubmit for the Bazel jq rules"
       repository  = "https://github.com/bazel-contrib/jq.bzl.git"
     }
     rules-oci = {
       color       = "#FFF2CC"
-      emoji       = ":package:"
+      emoji       = ":oci:"
       name        = "rules_oci"
       description = "Run the BCR presubmit for Bazel OCI image rules"
       repository  = "https://github.com/bazel-contrib/rules_oci.git"
     }
   }
 
-  # Keep only repository and default branch here. Each checkout supplies its own
-  # presubmit matrix, targets, flags, and working directories at build time.
+  # Each checkout supplies its own presubmit matrix, targets, flags, and working
+  # directories at build time.
   additional_bcr_repositories = {
-    "bazel-gazelle"                = "master"
-    "bazel-lib"                    = "main"
-    "bazel_features"               = "main"
-    "jdk_catalog"                  = "main"
-    "rules-template"               = "main"
-    "rules_aws"                    = "main"
-    "rules_bazel_integration_test" = "main"
-    "rules_d"                      = "main"
-    "rules_devicetree"             = "main"
-    "rules_distroless"             = "main"
-    "rules_foreign_cc"             = "main"
-    "rules_fuzzing"                = "main"
-    "rules_jvm"                    = "main"
-    "rules_nodejs"                 = "main"
-    "rules_ruby"                   = "main"
-    "rules_runfiles_group"         = "main"
-    "rules_scala"                  = "master"
+    "bazel-gazelle"                = { branch = "master", emoji = ":deer:" }
+    "bazel-lib"                    = { branch = "main", emoji = ":books:" }
+    "bazel_features"               = { branch = "main", emoji = ":sparkles:" }
+    "jdk_catalog"                  = { branch = "main", emoji = ":coffee:" }
+    "rules-template"               = { branch = "main", emoji = ":clipboard:" }
+    "rules_aws"                    = { branch = "main", emoji = ":aws:" }
+    "rules_bazel_integration_test" = { branch = "main", emoji = ":test_tube:" }
+    "rules_d"                      = { branch = "main", emoji = ":large_blue_diamond:" }
+    "rules_devicetree"             = { branch = "main", emoji = ":deciduous_tree:" }
+    "rules_distroless"             = { branch = "main", emoji = ":feather:" }
+    "rules_foreign_cc"             = { branch = "main", emoji = ":gear:" }
+    "rules_fuzzing"                = { branch = "main", emoji = ":game_die:" }
+    "rules_jvm"                    = { branch = "main", emoji = ":electric_plug:" }
+    "rules_nodejs"                 = { branch = "main", emoji = ":nodejs:" }
+    "rules_ruby"                   = { branch = "main", emoji = ":ruby:" }
+    "rules_runfiles_group"         = { branch = "main", emoji = ":open_file_folder:" }
+    "rules_scala"                  = { branch = "master", emoji = ":scala:" }
   }
 
   # Hosted macOS images do not include the local JDK required by these jobs.
@@ -215,15 +215,15 @@ locals {
   }
 
   additional_bcr_pipelines = {
-    for repository, branch in local.additional_bcr_repositories :
+    for repository, settings in local.additional_bcr_repositories :
     replace(replace(repository, "_", "-"), ".", "-") => {
       name                 = repository
       description          = "Run the BCR presubmit for ${repository}"
       repository           = "https://github.com/bazel-contrib/${repository}.git"
       color                = "#DDE9F6"
-      emoji                = ":bazel:"
-      default_branch       = branch
-      branch_configuration = branch
+      emoji                = settings.emoji
+      default_branch       = settings.branch
+      branch_configuration = settings.branch
       bcr_macos_jdk        = lookup(local.bcr_macos_jdks, repository, "")
     }
   }

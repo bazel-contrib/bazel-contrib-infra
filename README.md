@@ -85,10 +85,11 @@ Hosted jobs can still select a remote cache through their Bazel flags. On macOS,
 Java uses its normal address selection because Bazel's forced IPv6 preference
 can leave the hosted worker without a route to the registry.
 
-Add repositories with a compatible `.bcr/presubmit.yml` and their default
-branches to `local.additional_bcr_repositories`. The hosted Mac queues run on
-Apple silicon, so keep configs requiring separate Intel coverage out of this
-roster until an Intel queue is available. Use `local.bcr_macos_jdks` for a
+Add repositories with a compatible `.bcr/presubmit.yml` to
+`local.additional_bcr_repositories` with a default branch and a distinct
+Buildkite emoji. The hosted Mac queues run on Apple silicon, so keep configs
+requiring separate Intel coverage out of this roster until an Intel queue is
+available. Use `local.bcr_macos_jdks` for a
 hosted Mac job that requires a local JDK. The adapter installs the pinned JDK
 only for macOS jobs in the selected pipeline. Windows workers restore tracked
 files to LF by default to match BCR archives and respect explicit
