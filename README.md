@@ -60,14 +60,21 @@ with `@sh` support; the buildifier step needs Docker.
 
 The `yq-bzl` pipeline runs on pushes to `main`. Its shared bootstrap reads
 `.bcr/presubmit.yml` from the build checkout and uses the pinned upstream
-`bazelci.expand_task_config` parser. It uploads the macOS entries from
-`bcr_test_module` to `macos-medium` and runs Bazelisk from the configured module
-directory. Bazel versions, flags, and targets come from the presubmit file.
+`bazelci.expand_task_config` parser. It uploads every expanded test
+task from `bcr_test_module` and runs Bazelisk in the configured module directory.
+Bazel versions, flags, and targets come from the presubmit file.
+
+| Presubmit platform | Buildkite queue | Test environment |
+| --- | --- | --- |
+| `debian11` | `linux-small` | Pinned BazelCI Debian 11 image |
+| `ubuntu2204` | `linux-small` | Pinned BazelCI Ubuntu 22.04 image |
+| `macos` | `macos-medium` | Hosted macOS on Apple silicon |
+| `windows` | `windows-medium` | Hosted Windows on x86-64 |
 
 BazelCI resolves a Google Cloud project at import time and recognizes only its
 own Buildkite organizations. The bootstrap unsets the org slug for the parser
 subprocess so it can load with its upstream default. Generated jobs call
-Bazelisk directly. The pilot covers macOS smoke tests alongside GitHub Actions.
+Bazelisk directly. The pilot runs the BCR smoke tests alongside GitHub Actions.
 
 ## Use
 

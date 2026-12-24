@@ -151,7 +151,7 @@ locals {
       color             = "#C6DBEF"
       emoji             = ":mag:"
       name              = "yq.bzl"
-      description       = "Rehearse BCR presubmit on macOS"
+      description       = "Rehearse BCR presubmit on Linux, macOS, and Windows"
       repository        = "https://github.com/bazel-contrib/yq.bzl.git"
       pipeline_template = "bcr-presubmit"
       default_team_id   = data.buildkite_team.everyone.id
