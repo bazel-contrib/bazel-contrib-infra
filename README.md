@@ -5,8 +5,8 @@ OpenTofu configuration for [bazel-contrib on Buildkite](https://buildkite.com/ba
 ## Configuration
 
 - `main.tf`: organization settings; IP policies are unmanaged.
-- `clusters.tf`: dedicated clusters, hosted queues, and default queues;
-  cluster secrets and maintainers are managed outside OpenTofu.
+- `cluster_*.tf`: per-project dedicated clusters, hosted queues, and default
+  queues; cluster secrets and maintainers are managed outside OpenTofu.
 - `pipelines.tf`: shared defaults, repository settings, team lookup, and webhooks.
 - `pipelines/*.yml`: bootstrap templates, named after each pipeline slug.
 - `pipelines/bazelci.yq`: buildtools presubmit-to-Buildkite transform.
