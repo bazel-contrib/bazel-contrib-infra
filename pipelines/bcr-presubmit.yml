@@ -2,6 +2,10 @@ steps:
   - label: ":pipeline: Expand BCR presubmit"
     key: setup
     timeout_in_minutes: 10
+%{ if bcr_macos_jdk != "" }
+    env:
+      BCR_MACOS_JDK: "${bcr_macos_jdk}"
+%{ endif }
     agents:
       queue: linux-small
     command: |

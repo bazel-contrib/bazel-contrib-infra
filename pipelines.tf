@@ -209,6 +209,11 @@ locals {
     "rules_scala"                  = "master"
   }
 
+  # Hosted macOS images do not include the local JDK required by these jobs.
+  bcr_macos_jdks = {
+    rules_jvm = "17"
+  }
+
   additional_bcr_pipelines = {
     for repository, branch in local.additional_bcr_repositories :
     replace(replace(repository, "_", "-"), ".", "-") => {
@@ -219,6 +224,7 @@ locals {
       emoji                = ":bazel:"
       default_branch       = branch
       branch_configuration = branch
+      bcr_macos_jdk        = lookup(local.bcr_macos_jdks, repository, "")
     }
   }
 
@@ -259,6 +265,7 @@ resource "buildkite_pipeline" "pipelines" {
   # Render bootstrap scripts into stored YAML so the target repos need no Buildkite files.
   steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
     # Preserve shell dollars through Buildkite's stored pipeline interpolation.
+    bcr_macos_jdk        = try(each.value.bcr_macos_jdk, "")
     bcr_pipeline         = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
     presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
   }))

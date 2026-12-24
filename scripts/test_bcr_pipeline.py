@@ -3,7 +3,9 @@ from contextlib import chdir, redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
@@ -139,6 +141,25 @@ class DownloadTest(unittest.TestCase):
         self.assertLess(linux.index("sha256sum -c"), linux.index("tar -xzf"))
         macos = adapter.hosted_command("macos", True)
         self.assertLess(macos.index("shasum -a 256 -c"), macos.index("tar -xzf"))
+
+
+class MacJDKTest(unittest.TestCase):
+    @patch("bcr_pipeline.download")
+    def test_selects_java_home_from_verified_archive(self, download):
+        content = io.BytesIO()
+        with tarfile.open(fileobj=content, mode="w:gz") as archive:
+            for binary in ("java", "javac"):
+                info = tarfile.TarInfo(f"jdk/Contents/Home/bin/{binary}")
+                info.mode = 0o755
+                data = b"test executable"
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        download.return_value = content.getvalue()
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            scratch = Path(directory)
+            adapter.install_macos_jdk(scratch, "17")
+            self.assertEqual(os.environ["JAVA_HOME"], str(scratch / "jdk/Contents/Home"))
+        download.assert_called_once_with(adapter.JDK17_MAC_ARM, adapter.JDK17_MAC_ARM_SHA256)
 
 
 if __name__ == "__main__":

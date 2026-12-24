@@ -10,6 +10,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 import types
 import zlib
@@ -38,6 +39,11 @@ UV_SHA256 = {
     "uv-x86_64-pc-windows-msvc.zip": "4037b444541f695cd2eb93188a9346de3e334af562381411deade0a31c7bf898",
     "uv-x86_64-unknown-linux-gnu.tar.gz": "230e328948c92dd1ebad83949c4d56e83813dfe9c6362a4c519e6a227973f1ae",
 }
+JDK17_MAC_ARM = (
+    "https://github.com/adoptium/temurin17-binaries/releases/download/"
+    "jdk-17.0.21.1%2B2/OpenJDK17U-jdk_aarch64_mac_hotspot_17.0.21.1_2.tar.gz"
+)
+JDK17_MAC_ARM_SHA256 = "2a88ccb044a8fb00957be93245da6357c11b55717511509d147cbcc5d93b2109"
 DOCKER = "docker#v5.15.0"
 JOB_ENV = [
     "BCR_ADAPTER", "BCR_JOB", "BUILDKITE_BRANCH", "BUILDKITE_COMMIT",
@@ -256,6 +262,8 @@ def generate(upstream):
             "module": str(module_path.relative_to(checkout)),
             "config": {"bazel": loaded.get("bazel"), "tasks": {task: fields}},
         }
+        if platform.startswith("macos") and os.getenv("BCR_MACOS_JDK"):
+            payload["macos_jdk"] = os.environ["BCR_MACOS_JDK"]
         return wrap_job(step, upstream, platform, payload)
 
     def validate_steps(commit):
@@ -333,6 +341,26 @@ def install_bazelisk(scratch, upstream):
         upstream.common_build_flags = lambda bep, platform: [*build_flags(bep, platform), "--enable_runfiles"]
 
 
+def install_macos_jdk(scratch, version):
+    # Upstream macOS machines already have a system JDK. Hosted images do
+    # not guarantee one, so provision the selected toolchain inside this job.
+    if version != "17":
+        raise ValueError(f"No pinned macOS JDK distribution for Java {version}")
+    archive = scratch / "jdk.tar.gz"
+    archive.write_bytes(download(JDK17_MAC_ARM, JDK17_MAC_ARM_SHA256))
+    with tarfile.open(archive) as tar:
+        tar.extractall(scratch, filter="data")
+    java_homes = [
+        path for path in scratch.glob("*/Contents/Home")
+        if (path / "bin/java").is_file() and (path / "bin/javac").is_file()
+    ]
+    if len(java_homes) != 1:
+        raise ValueError("Pinned macOS JDK archive does not contain one Java home")
+    java_home = java_homes[0]
+    os.environ["JAVA_HOME"] = str(java_home)
+    os.environ["PATH"] = str(java_home / "bin") + os.pathsep + os.environ["PATH"]
+
+
 def run(upstream):
     job = json.loads(zlib.decompress(base64.b64decode(os.environ.pop("BCR_JOB"))))
     os.environ.pop("BCR_ADAPTER", None)
@@ -353,6 +381,8 @@ def run(upstream):
     with tempfile.TemporaryDirectory(prefix="bcr-") as path:
         scratch = Path(path)
         install_bazelisk(scratch, upstream)
+        if "macos_jdk" in job:
+            install_macos_jdk(scratch, job["macos_jdk"])
         file_config = scratch / "presubmit.yml"
         file_config.write_text(yaml.safe_dump(config), encoding="utf-8")
         module = workspace_path(checkout, job["module"], checkout)
