@@ -187,8 +187,43 @@ locals {
     }
   }
 
+  # Keep only repository and default branch here. Each checkout supplies its own
+  # presubmit matrix, targets, flags, and working directories at build time.
+  additional_bcr_repositories = {
+    "bazel-gazelle"                = "master"
+    "bazel-lib"                    = "main"
+    "bazel_features"               = "main"
+    "jdk_catalog"                  = "main"
+    "rules-template"               = "main"
+    "rules_aws"                    = "main"
+    "rules_bazel_integration_test" = "main"
+    "rules_d"                      = "main"
+    "rules_devicetree"             = "main"
+    "rules_distroless"             = "main"
+    "rules_foreign_cc"             = "main"
+    "rules_fuzzing"                = "main"
+    "rules_jvm"                    = "main"
+    "rules_nodejs"                 = "main"
+    "rules_ruby"                   = "main"
+    "rules_runfiles_group"         = "main"
+    "rules_scala"                  = "master"
+  }
+
+  additional_bcr_pipelines = {
+    for repository, branch in local.additional_bcr_repositories :
+    replace(replace(repository, "_", "-"), ".", "-") => {
+      name                 = repository
+      description          = "Run the BCR presubmit for ${repository}"
+      repository           = "https://github.com/bazel-contrib/${repository}.git"
+      color                = "#DDE9F6"
+      emoji                = ":bazel:"
+      default_branch       = branch
+      branch_configuration = branch
+    }
+  }
+
   configured_bcr_pipelines = {
-    for slug, repository in local.bcr_pipelines : slug => merge(local.bcr_pipeline_defaults, repository)
+    for slug, repository in merge(local.bcr_pipelines, local.additional_bcr_pipelines) : slug => merge(local.bcr_pipeline_defaults, repository)
   }
 
   pipeline_settings = {

@@ -58,8 +58,8 @@ with `@sh` support; the buildifier step needs Docker.
 
 ## BCR presubmit pipelines
 
-The `yq-bzl`, `jq-bzl`, and `rules-oci` pipelines run on pushes to `main`.
-Their shared bootstrap loads
+The shared BCR pipelines run on pushes to each repository’s default branch.
+The bootstrap loads
 `.bcr/presubmit.yml` from the build checkout and delegates project pipeline
 generation and task execution to pinned upstream `bazelci.py`. The adapter
 provides hosted queues, Python and Bazelisk, and checkout-relative workspace
@@ -85,7 +85,10 @@ Hosted jobs can still select a remote cache through their Bazel flags. On macOS,
 Java uses its normal address selection because Bazel's forced IPv6 preference
 can leave the hosted worker without a route to the registry.
 
-Add repositories with a compatible `.bcr/presubmit.yml` to `local.bcr_pipelines`.
+Add repositories with a compatible `.bcr/presubmit.yml` and their default
+branches to `local.additional_bcr_repositories`. The hosted Mac queues run on
+Apple silicon, so keep configs requiring separate Intel coverage out of this
+roster until an Intel queue is available.
 Keep platforms, flags, targets, and version matrices in the tested repository.
 Verify the initial build against a concrete default-branch commit and check the
 managed GitHub webhook before counting the repository as covered. The infra
