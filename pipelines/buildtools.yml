@@ -1,10 +1,11 @@
-# Requires Mike Farah yq v4 on the setup agent and Bazelisk on test agents.
+# Requires Docker on the setup agent and Bazelisk on test agents.
 # Non-default queues must exist; Windows agents must use Bash as their command shell.
+# Buildkite hosted agents don't include yq, so the setup step runs it from its image.
 steps:
   - label: ":pipeline: Generate presubmit jobs"
     key: setup
     command: |
       set -euo pipefail
-      yq '
+      docker run --rm -i mikefarah/yq:4.54.3@sha256:7834187596ad56fd5a81436114e0b0b9dd54c91bb43946d1f7145b2be5f9c3d2 '
         ${presubmit_expression}
-      ' .bazelci/presubmit.yml | buildkite-agent pipeline upload --no-interpolation
+      ' < .bazelci/presubmit.yml | buildkite-agent pipeline upload --no-interpolation

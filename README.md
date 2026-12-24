@@ -28,8 +28,9 @@ The Buildkite GitHub App must have access to repositories with managed webhooks.
 ## Buildtools presubmit
 
 Terraform embeds `pipelines/bazelci.yq` into the bootstrap with `templatefile()`.
-At build time, Mike Farah yq v4 reads the checked-out `.bazelci/presubmit.yml` and
-generates buildifier plus one test step per platform. The transform preserves
+At build time, Mike Farah yq v4 runs from its pinned Docker image, reads the
+checked-out `.bazelci/presubmit.yml` from stdin, and generates buildifier plus
+one test step per platform. The transform preserves
 test flags and target exclusions, normalizes the target separator, and
 shell-quotes each argument. Pipeline upload disables variable interpolation so
 generated shell arguments stay literal.
@@ -45,7 +46,7 @@ The expression defines these queue mappings:
 
 | Presubmit platform | Buildkite queue |
 | --- | --- |
-| `ubuntu2204` | `default` |
+| `ubuntu2204` | `linux-small` |
 | `macos` | `macos` |
 | `macos_arm64` | `macos_arm64` |
 | `windows` | `windows` |
@@ -53,8 +54,8 @@ The expression defines these queue mappings:
 Provision queues with the corresponding OS and architecture before running the
 pipeline. Update the mapping when adding platforms or changing queue names.
 Test agents need Bazelisk and repository build tools. Windows agents need Bash
-as their command shell for POSIX quoting. The setup agent needs Mike Farah yq v4
-with `@sh` support; the buildifier step needs Docker.
+as their command shell for POSIX quoting. The setup and buildifier steps need
+Docker.
 
 ## Use
 

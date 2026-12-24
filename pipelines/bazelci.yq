@@ -5,7 +5,8 @@
 # Run Bazel directly to avoid BazelCI organization-specific cloud projects and caches.
 . as $config |
 # Local queue choices replace BazelCI PLATFORMS; these names must match provisioned queues.
-{"ubuntu2204": "default", "macos": "macos", "macos_arm64": "macos_arm64", "windows": "windows"} as $queues |
+# linux-small is the default queue of the Buildkite hosted cluster.
+{"ubuntu2204": "linux-small", "macos": "macos", "macos_arm64": "macos_arm64", "windows": "windows"} as $queues |
 {"steps": (
   # create_buildifier_step() passes version and warnings to this image via environment.
   # create_docker_step() uses docker#v3.8.0; the image entrypoint supplies the command.
