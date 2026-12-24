@@ -1,0 +1,73 @@
+steps:
+  - label: ":pipeline: Expand BCR presubmit"
+    key: setup
+    agents:
+      queue: linux-small
+    command: |
+      set -euo pipefail
+      scratch="$$(mktemp -d)"
+      trap 'rm -rf "$$scratch"' EXIT
+      python3 -m venv "$$scratch/venv"
+      "$$scratch/venv/bin/python" -m pip -q install PyYAML==6.0.5 requests==2.34.2
+      curl -fsSL --retry 3 https://raw.githubusercontent.com/bazelbuild/continuous-integration/c075f51e04c1055940a3b07ac6db25a38af9da27/buildkite/bazelci.py -o "$$scratch/bazelci.py"
+
+      # BazelCI resolves its cloud project at import time and rejects other orgs.
+      # Isolate the default org to the parser process. It never runs BazelCI jobs.
+      env -u BUILDKITE_ORGANIZATION_SLUG PYTHONPATH="$$scratch" "$$scratch/venv/bin/python" - > "$$scratch/pipeline.json" <<'PY'
+      import json
+      import shlex
+      from pathlib import Path
+
+      import bazelci
+      import yaml
+
+      config = yaml.safe_load(Path(".bcr/presubmit.yml").read_text())
+      if set(config) != {"bcr_test_module"}:
+          raise SystemExit("The pilot expects a standalone bcr_test_module")
+
+      module = config["bcr_test_module"]
+      module_path = Path(module["module_path"])
+      checkout = Path.cwd()
+      if (
+          module_path.is_absolute()
+          or not module_path.resolve().is_relative_to(checkout)
+          or not (module_path / "MODULE.bazel").is_file()
+      ):
+          raise SystemExit("module_path must name a Bazel module within the checkout")
+      if set(module) - {"module_path", "matrix", "tasks"}:
+          raise SystemExit("Unsupported bcr_test_module fields")
+
+      bazelci.expand_task_config(module)
+      steps = []
+      for task in module["tasks"].values():
+          if task["platform"] != "macos":
+              continue
+          if set(task) - {"name", "platform", "bazel", "test_flags", "test_targets"}:
+              raise SystemExit("Unsupported field in macOS presubmit task")
+          if not task.get("test_targets"):
+              raise SystemExit("The macOS presubmit task must specify test_targets")
+
+          bazel_args = shlex.join([
+              "test", *task.get("test_flags", []), "--", *task["test_targets"],
+          ])
+          steps.append({
+              "label": f'{task.get("name", "BCR smoke test")} (macOS, Bazel {task["bazel"]})',
+              "agents": {"queue": "macos-medium"},
+              "env": {"USE_BAZEL_VERSION": task["bazel"]},
+              "timeout_in_minutes": 20,
+              "command": "\n".join([
+                  "set -euo pipefail",
+                  'scratch="$$(mktemp -d)"',
+                  """trap 'rm -rf "$$scratch"' EXIT""",
+                  'curl -fsSL --retry 3 https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-darwin-arm64 -o "$$scratch/bazelisk"',
+                  'chmod +x "$$scratch/bazelisk"',
+                  shlex.join(["cd", "--", str(module_path)]),
+                  '"$$scratch/bazelisk" ' + bazel_args,
+              ]),
+          })
+
+      if not steps:
+          raise SystemExit("No macOS presubmit tasks")
+      print(json.dumps({"steps": steps}))
+      PY
+      buildkite-agent pipeline upload --no-interpolation "$$scratch/pipeline.json"

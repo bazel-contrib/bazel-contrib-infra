@@ -56,6 +56,19 @@ Test agents need Bazelisk and repository build tools. Windows agents need Bash
 as their command shell for POSIX quoting. The setup agent needs Mike Farah yq v4
 with `@sh` support; the buildifier step needs Docker.
 
+## BCR presubmit pilot
+
+The `yq-bzl` pipeline runs on pushes to `main`. Its shared bootstrap reads
+`.bcr/presubmit.yml` from the build checkout and uses the pinned upstream
+`bazelci.expand_task_config` parser. It uploads the macOS entries from
+`bcr_test_module` to `macos-medium` and runs Bazelisk from the configured module
+directory. Bazel versions, flags, and targets come from the presubmit file.
+
+BazelCI resolves a Google Cloud project at import time and recognizes only its
+own Buildkite organizations. The bootstrap unsets the org slug for the parser
+subprocess so it can load with its upstream default. Generated jobs call
+Bazelisk directly. The pilot covers macOS smoke tests alongside GitHub Actions.
+
 ## Use
 
 The [automatic apply draft and activation prerequisites](docs/automatic-apply.md)

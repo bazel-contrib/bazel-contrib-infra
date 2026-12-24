@@ -147,6 +147,22 @@ locals {
       # Create a GitHub App webhook for this repository through Buildkite.
       create_webhook = true
     }
+    yq-bzl = {
+      color             = "#C6DBEF"
+      emoji             = ":mag:"
+      name              = "yq.bzl"
+      description       = "Rehearse BCR presubmit on macOS"
+      repository        = "https://github.com/bazel-contrib/yq.bzl.git"
+      pipeline_template = "bcr-presubmit"
+      default_team_id   = data.buildkite_team.everyone.id
+      create_webhook    = true
+      provider_settings = {
+        build_branches                        = true
+        build_pull_requests                   = false
+        build_pull_request_forks              = false
+        github_workflow_access_tokens_enabled = false
+      }
+    }
   }
 
   pipeline_settings = {
@@ -180,7 +196,7 @@ resource "buildkite_pipeline" "pipelines" {
   default_team_id            = each.value.default_team_id
   provider_settings          = each.value.provider_settings
   # Render the shared presubmit transform into bootstrap YAML before sending it to Buildkite.
-  steps = chomp(templatefile("${path.module}/pipelines/${each.key}.yml", {
+  steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
     # Buildkite expands dollars in stored commands before the shell invokes yq.
     presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
   }))
