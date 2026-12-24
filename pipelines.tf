@@ -198,6 +198,7 @@ resource "buildkite_pipeline" "pipelines" {
   # Render the shared presubmit transform into bootstrap YAML before sending it to Buildkite.
   steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
     # Buildkite expands dollars in stored commands before the shell invokes yq.
+    bcr_pipeline         = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
     presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
   }))
 

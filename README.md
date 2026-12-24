@@ -58,23 +58,28 @@ with `@sh` support; the buildifier step needs Docker.
 
 ## BCR presubmit pilot
 
-The `yq-bzl` pipeline runs on pushes to `main`. Its shared bootstrap reads
-`.bcr/presubmit.yml` from the build checkout and uses the pinned upstream
-`bazelci.expand_task_config` parser. It uploads every expanded test
-task from `bcr_test_module` and runs Bazelisk in the configured module directory.
-Bazel versions, flags, and targets come from the presubmit file.
+The `yq-bzl` pipeline runs on pushes to `main`. Its bootstrap loads
+`.bcr/presubmit.yml` from the build checkout and delegates project pipeline
+generation and task execution to pinned upstream `bazelci.py`. The adapter
+provides hosted queues, Python and Bazelisk, and checkout-relative workspace
+validation. BazelCI owns the interpretation of the task fields, including
+matrices, imports, environment, setup and post-processing commands, working
+directories, build, test, run and coverage targets, flags, and sharding.
 
 | Presubmit platform | Buildkite queue | Test environment |
 | --- | --- | --- |
 | `debian11` | `linux-small` | Pinned BazelCI Debian 11 image |
 | `ubuntu2204` | `linux-small` | Pinned BazelCI Ubuntu 22.04 image |
-| `macos` | `macos-medium` | Hosted macOS on Apple silicon |
+| `macos` and `macos_arm64` | `macos-medium` | Hosted macOS on Apple silicon |
 | `windows` | `windows-medium` | Hosted Windows on x86-64 with Bazel file symlinks and runfiles enabled |
 
-BazelCI resolves a Google Cloud project at import time and recognizes only its
-own Buildkite organizations. The bootstrap unsets the org slug for the parser
-subprocess so it can load with its upstream default. Generated jobs call
-Bazelisk directly. The pilot runs the BCR smoke tests alongside GitHub Actions.
+Other BazelCI container platforms use the hosted Linux queue for their
+architecture. BazelCI project controls such as `buildifier`, `check_docs`,
+and `validate_config` can accompany the test module. The adapter runs the
+`bcr_test_module` against the checkout. Anonymous-module tests and registry
+validation require the BCR service. Bazel's private cloud cache defaults,
+retry logging, and GCS index upload require its own infrastructure.
+Hosted jobs can still select a remote cache through their Bazel flags.
 
 ## Use
 
