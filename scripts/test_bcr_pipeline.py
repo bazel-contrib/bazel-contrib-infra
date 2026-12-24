@@ -1,0 +1,145 @@
+import base64
+from contextlib import chdir, redirect_stdout
+import hashlib
+import io
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+import zlib
+
+import yaml
+
+import bcr_pipeline as adapter
+
+
+class PresubmitTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.checkout = Path(temp.name).resolve()
+        (self.checkout / ".bcr").mkdir()
+        self.module = self.checkout / "e2e/smoke"
+        self.module.mkdir(parents=True)
+        (self.module / "MODULE.bazel").touch()
+
+    def write_config(self, config):
+        (self.checkout / ".bcr/presubmit.yml").write_text(yaml.safe_dump(config), encoding="utf-8")
+
+    def test_preserves_config_and_loads_imports_beside_presubmit(self):
+        self.write_config({
+            "buildifier": "8.5.1",
+            "bcr_test_module": {
+                "module_path": "e2e/smoke",
+                "imports": ["other.yml"],
+                "tasks": {"example": {"platform": "windows", "run_targets": ["//:check"]}},
+            },
+        })
+        (self.checkout / ".bcr/other.yml").touch()
+        upstream = Mock()
+
+        def read_config(_, path):
+            self.assertEqual(Path(path).parent, self.checkout / ".bcr")
+            return yaml.safe_load(Path(path).read_text())
+
+        upstream.load_config.side_effect = read_config
+        workspace, config = adapter.load_project(upstream, self.checkout)
+        self.assertEqual(workspace, self.module)
+        self.assertEqual(config["buildifier"], "8.5.1")
+        self.assertEqual(config["imports"], ["other.yml"])
+        self.assertEqual(config["tasks"]["example"]["run_targets"], ["//:check"])
+        self.assertNotIn("module_path", config)
+
+    def test_rejects_registry_tasks_instead_of_running_in_checkout(self):
+        self.write_config({
+            "tasks": {"anonymous": {"test_targets": ["@module//..."]}},
+            "bcr_test_module": {"module_path": "e2e/smoke"},
+        })
+        with self.assertRaisesRegex(ValueError, "Registry-only presubmit fields.*tasks"):
+            adapter.load_project(Mock(), self.checkout)
+
+    def test_bad_presubmit_has_an_actionable_error(self):
+        self.write_config(None)
+        with self.assertRaisesRegex(ValueError, "must contain a bcr_test_module mapping"):
+            adapter.load_project(Mock(), self.checkout)
+
+    def test_workspace_boundary(self):
+        with tempfile.TemporaryDirectory() as other_dir:
+            (self.checkout / "outside").symlink_to(other_dir, target_is_directory=True)
+            for path, message in [
+                ("outside", "escapes"),
+                (str(self.module), "checkout-relative"),
+                ("missing", "does not exist"),
+            ]:
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, message):
+                    adapter.workspace_path(self.checkout, path, self.checkout)
+        self.assertEqual(adapter.workspace_path(self.checkout, "e2e/smoke", self.checkout), self.module)
+
+    def test_emits_one_adapter_and_preserves_native_step_options(self):
+        native_step = {
+            "label": "Native task",
+            "parallelism": 2,
+            "soft_fail": [{"exit_status": 3}],
+            "retry": {"automatic": [{"exit_status": -1, "limit": 3}]},
+        }
+        task = {
+            "platform": "debian11", "bazel": "8.x", "shards": 2,
+            "working_directory": ".", "environment": {"FLAG": "enabled"},
+            "test_targets": ["//...", "-//:requires_docker"],
+        }
+        self.write_config({
+            "bcr_test_module": {"module_path": "e2e/smoke", "tasks": {"example": task}},
+        })
+        upstream = SimpleNamespace(
+            load_config=lambda _, path: yaml.safe_load(Path(path).read_text()),
+            PLATFORMS={"debian11": {"docker-image": "test-image"}},
+            runner_step=lambda **_: native_step.copy(),
+            DEFAULT_PLATFORM="debian11",
+        )
+
+        def print_project(*_):
+            steps = [upstream.runner_step(platform="debian11", task="example")]
+            upstream.print_pipeline_steps(steps)
+
+        upstream.print_project_pipeline = print_project
+        output = io.StringIO()
+        with chdir(self.checkout), redirect_stdout(output):
+            adapter.generate(upstream)
+        pipeline = json.loads(output.getvalue())
+        step, = pipeline["steps"]
+        self.assertIn("BCR_ADAPTER", pipeline["env"])
+        self.assertNotIn("BCR_ADAPTER", step["env"])
+        self.assertEqual(step["parallelism"], 2)
+        self.assertEqual(step["soft_fail"], native_step["soft_fail"])
+        self.assertEqual(step["retry"], native_step["retry"])
+        self.assertEqual(step["agents"], {"queue": "linux-small"})
+        job = json.loads(zlib.decompress(base64.b64decode(step["env"]["BCR_JOB"])))
+        self.assertEqual(job["config"]["tasks"]["example"], task)
+        self.assertEqual(job["module"], "e2e/smoke")
+
+
+class DownloadTest(unittest.TestCase):
+    @patch("bcr_pipeline.requests.Session")
+    def test_checksum_is_verified_before_returning_bytes(self, create_session):
+        response = create_session.return_value.__enter__.return_value.get.return_value
+        response.content = b"expected data"
+        url = "https://example.org/binary"
+        checksum = hashlib.sha256(response.content).hexdigest()
+        self.assertEqual(adapter.download(url, checksum), response.content)
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            adapter.download(url, "0" * 64)
+
+    def test_hosted_commands_verify_uv_before_using_it(self):
+        windows = adapter.hosted_command("windows", False)
+        script = base64.b64decode(windows.split()[-1]).decode("utf-16-le")
+        self.assertLess(script.index("Get-FileHash"), script.index("Expand-Archive"))
+        linux = adapter.hosted_command("debian11", False)
+        self.assertLess(linux.index("sha256sum -c"), linux.index("tar -xzf"))
+        macos = adapter.hosted_command("macos", True)
+        self.assertLess(macos.index("shasum -a 256 -c"), macos.index("tar -xzf"))
+
+
+if __name__ == "__main__":
+    unittest.main()

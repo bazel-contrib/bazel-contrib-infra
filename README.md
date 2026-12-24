@@ -56,13 +56,15 @@ Test agents need Bazelisk and repository build tools. Windows agents need Bash
 as their command shell for POSIX quoting. The setup agent needs Mike Farah yq v4
 with `@sh` support; the buildifier step needs Docker.
 
-## BCR presubmit pilot
+## BCR presubmit pipelines
 
-The `yq-bzl` pipeline runs on pushes to `main`. Its bootstrap loads
+The `yq-bzl`, `jq-bzl`, and `rules-oci` pipelines run on pushes to `main`.
+Their shared bootstrap loads
 `.bcr/presubmit.yml` from the build checkout and delegates project pipeline
 generation and task execution to pinned upstream `bazelci.py`. The adapter
 provides hosted queues, Python and Bazelisk, and checkout-relative workspace
-validation. BazelCI owns the interpretation of the task fields, including
+validation. The bootstrap verifies the pinned BazelCI, Bazelisk, and uv downloads
+with SHA-256 checksums. BazelCI owns the interpretation of the task fields, including
 matrices, imports, environment, setup and post-processing commands, working
 directories, build, test, run and coverage targets, flags, and sharding.
 
@@ -82,6 +84,12 @@ retry logging, and GCS index upload require its own infrastructure.
 Hosted jobs can still select a remote cache through their Bazel flags. On macOS,
 Java uses its normal address selection because Bazel's forced IPv6 preference
 can leave the hosted worker without a route to the registry.
+
+Add repositories with a compatible `.bcr/presubmit.yml` to `local.bcr_pipelines`.
+Keep platforms, flags, targets, and version matrices in the tested repository.
+Verify the initial build against a concrete default-branch commit and check the
+managed GitHub webhook before counting the repository as covered. The infra
+workflow runs the adapter regression tests alongside OpenTofu validation.
 
 ## Use
 
