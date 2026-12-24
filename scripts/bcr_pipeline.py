@@ -1,6 +1,7 @@
 """Run pinned BazelCI project tasks on bazel-contrib hosted queues."""
 
 import base64
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import os
@@ -388,6 +389,23 @@ def install_macos_jdk(scratch, version):
     os.environ["PATH"] = str(java_home / "bin") + os.pathsep + os.environ["PATH"]
 
 
+@contextmanager
+def enable_bzlmod(workspace, checkout):
+    # The BCR driver appends this setting to the test module's .bazelrc.
+    # Apply it in the actual task workspace so nested modules and shell
+    # commands also get Bzlmod on Bazel 6. The hosted checkout is disposable.
+    bazelrc = within_checkout(workspace / ".bazelrc", checkout)
+    original = bazelrc.read_bytes() if bazelrc.exists() else None
+    bazelrc.write_bytes((original or b"") + b"\ncommon --enable_bzlmod\n")
+    try:
+        yield
+    finally:
+        if original is None:
+            bazelrc.unlink(missing_ok=True)
+        else:
+            bazelrc.write_bytes(original)
+
+
 def run(upstream):
     job = json.loads(zlib.decompress(base64.b64decode(os.environ.pop("BCR_JOB"))))
     os.environ.pop("BCR_ADAPTER", None)
@@ -413,10 +431,13 @@ def run(upstream):
         file_config = scratch / "presubmit.yml"
         file_config.write_text(yaml.safe_dump(config), encoding="utf-8")
         module = workspace_path(checkout, job["module"], checkout)
-        return upstream.main([
-            "runner", f"--file_config={file_config}", f"--repo_location={module}",
-            f"--task={job['task']}",
-        ])
+        task = config["tasks"][job["task"]]
+        workspace = workspace_path(module, task.get("working_directory", "."), checkout)
+        with enable_bzlmod(workspace, checkout):
+            return upstream.main([
+                "runner", f"--file_config={file_config}", f"--repo_location={module}",
+                f"--task={job['task']}",
+            ])
 
 
 def main():

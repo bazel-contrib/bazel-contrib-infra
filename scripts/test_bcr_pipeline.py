@@ -80,6 +80,18 @@ class PresubmitTest(unittest.TestCase):
                     adapter.workspace_path(self.checkout, path, self.checkout)
         self.assertEqual(adapter.workspace_path(self.checkout, "e2e/smoke", self.checkout), self.module)
 
+    def test_enables_bzlmod_and_restores_the_task_workspace_rc(self):
+        rc = self.module / ".bazelrc"
+        for original in (None, b"common --announce_rc"):
+            if original is not None:
+                rc.write_bytes(original)
+            with adapter.enable_bzlmod(self.module, self.checkout):
+                self.assertEqual(rc.read_bytes(), (original or b"") + b"\ncommon --enable_bzlmod\n")
+            if original is None:
+                self.assertFalse(rc.exists())
+            else:
+                self.assertEqual(rc.read_bytes(), original)
+
     def test_emits_one_adapter_and_preserves_native_step_options(self):
         native_step = {
             "label": "Native task",
