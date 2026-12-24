@@ -6,8 +6,7 @@ OpenTofu configuration for [bazel-contrib on Buildkite](https://buildkite.com/ba
 
 - `main.tf`: organization settings; IP policies are unmanaged.
 - `pipelines.tf`: shared defaults, repository settings, team lookup, and webhooks.
-- `pipelines/*.yml`: bootstrap templates, named after each pipeline slug.
-- `pipelines/bazelci.yq`: buildtools presubmit-to-Buildkite transform.
+- `pipelines/*.yml`: dedicated and shared bootstrap templates.
 - `imports.tf`: declarative imports identifying the organization and `rules-lint` pipeline.
 
 Repository entries override shared defaults; nested `provider_settings` merge
@@ -15,9 +14,7 @@ individually. Each pipeline specifies its own color and emoji. Comments explain
 less obvious settings using the provider documentation linked below.
 
 `rules-lint` runs `.buildkite/pipeline.py` from its repository. Its team access and
-repository webhook are managed outside this configuration. `buildtools` uses the
-`everyone` team for initial access and a GitHub App webhook managed by OpenTofu.
-The Buildkite GitHub App must have access to `bazel-contrib/buildtools`.
+repository webhook are managed outside this configuration.
 
 To add a pipeline, add a repository entry to `local.pipelines` and a matching
 `pipelines/<slug>.yml` bootstrap template. Set `default_team_id` for creation and
@@ -25,44 +22,17 @@ To add a pipeline, add a repository entry to `local.pipelines` and a matching
 Manage Build and Read access; further team associations require separate management.
 The Buildkite GitHub App must have access to repositories with managed webhooks.
 
-## Buildtools presubmit
+## Shared BazelCI presubmit pipelines
 
-Terraform embeds `pipelines/bazelci.yq` into the bootstrap with `templatefile()`.
-At build time, Mike Farah yq v4 reads the checked-out `.bazelci/presubmit.yml` and
-generates buildifier plus one test step per platform. The transform preserves
-test flags and target exclusions, normalizes the target separator, and
-shell-quotes each argument. Pipeline upload disables variable interpolation so
-generated shell arguments stay literal.
+The shared pipelines run on pushes to each repository’s default branch. The
+bootstrap reads `.bcr/presubmit.yml` from the build checkout and delegates
+generation and execution to pinned upstream `bazelci.py`. Buildtools uses the
+same generator with its existing `.bazelci/presubmit.yml` and runs tasks from the
+repository root. Its Buildifier configuration, platform tasks, and target lists
+come from that file. Both macOS entries run on the hosted Apple silicon queue.
 
-The supported input fields are `buildifier.version`, `buildifier.warnings`, and
-`platforms.<platform>.test_flags` / `test_targets`. BazelCI matrices, imports,
-setup commands, and sharding are unsupported. The transform uses the upstream
-buildifier image and BazelCI test-only/flaky-test flags. It runs Bazel directly
-because the BazelCI runner assumes organization-specific Google cloud projects,
-credentials, and caches.
-
-The expression defines these queue mappings:
-
-| Presubmit platform | Buildkite queue |
-| --- | --- |
-| `ubuntu2204` | `default` |
-| `macos` | `macos` |
-| `macos_arm64` | `macos_arm64` |
-| `windows` | `windows` |
-
-Provision queues with the corresponding OS and architecture before running the
-pipeline. Update the mapping when adding platforms or changing queue names.
-Test agents need Bazelisk and repository build tools. Windows agents need Bash
-as their command shell for POSIX quoting. The setup agent needs Mike Farah yq v4
-with `@sh` support; the buildifier step needs Docker.
-
-## BCR presubmit pipelines
-
-The shared BCR pipelines run on pushes to each repository’s default branch.
-The bootstrap loads
-`.bcr/presubmit.yml` from the build checkout and delegates project pipeline
-generation and task execution to pinned upstream `bazelci.py`. The adapter
-provides hosted queues, Python and Bazelisk, and checkout-relative workspace
+The adapter provides hosted queues, Python and Bazelisk, and checkout-relative
+workspace
 validation. The bootstrap verifies the pinned BazelCI, Bazelisk, and uv downloads
 with SHA-256 checksums. BazelCI owns the interpretation of the task fields, including
 matrices, imports, environment, setup and post-processing commands, working
@@ -154,16 +124,6 @@ tofu init
 tofu fmt -check -recursive
 tofu validate
 ```
-
-To inspect generated jobs against a buildtools checkout:
-
-```sh
-yq --from-file pipelines/bazelci.yq /path/to/buildtools/.bazelci/presubmit.yml
-```
-
-Review the output for platform queues, test flags, target exclusions, and the
-buildifier configuration. Validate queue availability and agent prerequisites
-in Buildkite before running builds.
 
 ## Provider reference
 

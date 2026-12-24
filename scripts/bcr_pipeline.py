@@ -1,7 +1,7 @@
 """Run pinned BazelCI project tasks on bazel-contrib hosted queues."""
 
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from hashlib import sha256
 import json
 import os
@@ -218,9 +218,17 @@ def wrap_job(step, upstream, platform, job):
     return step
 
 
-def load_project(upstream, checkout):
-    presubmit = within_checkout(checkout / ".bcr/presubmit.yml", checkout)
+def load_project(upstream, checkout, project_config=None):
+    presubmit = within_checkout(checkout / (project_config or ".bcr/presubmit.yml"), checkout)
     config = yaml.safe_load(presubmit.read_text(encoding="utf-8"))
+    if project_config:
+        # Native BazelCI projects run from the repository root and keep their
+        # own Bazel configuration. BazelCI owns the legacy platforms schema.
+        if not isinstance(config, dict):
+            raise ValueError(f"{project_config} must contain a BazelCI mapping")
+        for name in config.get("imports", []):
+            within_checkout(presubmit.parent / name, checkout)
+        return checkout, upstream.load_config(None, str(presubmit))
     if not isinstance(config, dict) or not isinstance(config.get("bcr_test_module"), dict):
         raise ValueError(".bcr/presubmit.yml must contain a bcr_test_module mapping")
     module = config.pop("bcr_test_module")
@@ -241,9 +249,9 @@ def load_project(upstream, checkout):
         return module_path, upstream.load_config(None, handle.name)
 
 
-def generate(upstream):
+def generate(upstream, project_config=None):
     checkout = Path.cwd().resolve()
-    module_path, loaded = load_project(upstream, checkout)
+    module_path, loaded = load_project(upstream, checkout, project_config)
     adapter = compress(Path(__file__).read_bytes())
     original_runner = upstream.runner_step
 
@@ -263,6 +271,8 @@ def generate(upstream):
             "module": str(module_path.relative_to(checkout)),
             "config": {"bazel": loaded.get("bazel"), "tasks": {task: fields}},
         }
+        if project_config:
+            payload["enable_bzlmod"] = False
         if platform.startswith("macos") and os.getenv("BCR_MACOS_JDK"):
             payload["macos_jdk"] = os.environ["BCR_MACOS_JDK"]
         return wrap_job(step, upstream, platform, payload)
@@ -433,7 +443,8 @@ def run(upstream):
         module = workspace_path(checkout, job["module"], checkout)
         task = config["tasks"][job["task"]]
         workspace = workspace_path(module, task.get("working_directory", "."), checkout)
-        with enable_bzlmod(workspace, checkout):
+        bzlmod = enable_bzlmod(workspace, checkout) if job.get("enable_bzlmod", True) else nullcontext()
+        with bzlmod:
             return upstream.main([
                 "runner", f"--file_config={file_config}", f"--repo_location={module}",
                 f"--task={job['task']}",
@@ -443,7 +454,7 @@ def run(upstream):
 def main():
     try:
         if sys.argv[1] == "generate":
-            generate(load_bazelci())
+            generate(load_bazelci(), *sys.argv[2:])
             return 0
         if sys.argv[1] == "worker":
             return run(load_bazelci())

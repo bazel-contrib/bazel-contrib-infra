@@ -55,6 +55,29 @@ class PresubmitTest(unittest.TestCase):
         self.assertEqual(config["tasks"]["example"]["run_targets"], ["//:check"])
         self.assertNotIn("module_path", config)
 
+    def test_native_bazelci_uses_the_original_config_and_repository_root(self):
+        presubmit = self.checkout / ".bazelci/presubmit.yml"
+        presubmit.parent.mkdir()
+        presubmit.write_text("platforms: {windows: {test_targets: ['//:tests']}}", encoding="utf-8")
+        task = {"test_targets": ["//:tests"]}
+        upstream = SimpleNamespace(
+            load_config=Mock(return_value={"tasks": {"windows": task}}),
+            PLATFORMS={"windows": {}},
+            runner_step=lambda **_: {"label": "Windows"},
+        )
+        upstream.print_project_pipeline = lambda *_: upstream.print_pipeline_steps([
+            upstream.runner_step(platform="windows", task="windows"),
+        ])
+        output = io.StringIO()
+        with chdir(self.checkout), redirect_stdout(output):
+            adapter.generate(upstream, ".bazelci/presubmit.yml")
+        upstream.load_config.assert_called_once_with(None, str(presubmit))
+        step, = json.loads(output.getvalue())["steps"]
+        job = json.loads(zlib.decompress(base64.b64decode(step["env"]["BCR_JOB"])))
+        self.assertEqual(job["module"], ".")
+        self.assertFalse(job["enable_bzlmod"])
+        self.assertEqual(job["config"]["tasks"]["windows"], task)
+
     def test_rejects_registry_tasks_instead_of_running_in_checkout(self):
         self.write_config({
             "tasks": {"anonymous": {"test_targets": ["@module//..."]}},

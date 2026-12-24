@@ -114,17 +114,6 @@ locals {
       description = "Run static analysis tools with Bazel"
       repository  = "https://github.com/bazel-contrib/rules_lint.git"
     }
-    buildtools = {
-      color       = "#B3E5FC"
-      emoji       = ":toolbox:"
-      name        = "buildtools"
-      description = "Build and test Bazel buildtools"
-      repository  = "https://github.com/bazel-contrib/buildtools.git"
-      # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
-      default_team_id = data.buildkite_team.everyone.id
-      # Create a GitHub App webhook for this repository through Buildkite.
-      create_webhook = true
-    }
     rules-python = {
       color       = "#3776AB"
       emoji       = ":python:"
@@ -164,6 +153,14 @@ locals {
   }
 
   bcr_pipelines = {
+    buildtools = {
+      color                  = "#B3E5FC"
+      emoji                  = ":toolbox:"
+      name                   = "buildtools"
+      description            = "Build and test Bazel buildtools"
+      repository             = "https://github.com/bazel-contrib/buildtools.git"
+      bazelci_project_config = ".bazelci/presubmit.yml"
+    }
     yq-bzl = {
       color       = "#C6DBEF"
       emoji       = ":yaml:"
@@ -265,9 +262,9 @@ resource "buildkite_pipeline" "pipelines" {
   # Render bootstrap scripts into stored YAML so the target repos need no Buildkite files.
   steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
     # Preserve shell dollars through Buildkite's stored pipeline interpolation.
-    bcr_macos_jdk        = try(each.value.bcr_macos_jdk, "")
-    bcr_pipeline         = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
-    presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
+    bcr_macos_jdk          = try(each.value.bcr_macos_jdk, "")
+    bcr_pipeline           = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
+    bazelci_project_config = try(each.value.bazelci_project_config, "")
   }))
 
   lifecycle {

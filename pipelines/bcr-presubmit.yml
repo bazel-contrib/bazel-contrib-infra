@@ -1,5 +1,5 @@
 steps:
-  - label: ":pipeline: Expand BCR presubmit"
+  - label: ":pipeline: Expand ${bazelci_project_config != "" ? "BazelCI" : "BCR"} presubmit"
     key: setup
     timeout_in_minutes: 10
 %{ if bcr_macos_jdk != "" }
@@ -19,5 +19,5 @@ steps:
       cat > "$$scratch/bcr_pipeline.py" <<'PY'
       ${bcr_pipeline}
       PY
-      "$$scratch/venv/bin/python" "$$scratch/bcr_pipeline.py" generate > "$$scratch/pipeline.json"
+      "$$scratch/venv/bin/python" "$$scratch/bcr_pipeline.py" generate%{ if bazelci_project_config != "" } "${bazelci_project_config}"%{ endif } > "$$scratch/pipeline.json"
       buildkite-agent pipeline upload --no-interpolation "$$scratch/pipeline.json"
