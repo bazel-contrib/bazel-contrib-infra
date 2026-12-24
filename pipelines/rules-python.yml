@@ -10,8 +10,4 @@ steps:
     key: setup
     command: |
       set -euo pipefail
-      if [ ! -x dev/buildkite/pipeline.py ]; then
-        echo "Skipping: dev/buildkite/pipeline.py not present on this ref"
-        exit 0
-      fi
       dev/buildkite/pipeline.py | buildkite-agent pipeline upload
