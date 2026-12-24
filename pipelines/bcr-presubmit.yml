@@ -67,15 +67,18 @@ steps:
 
 
       def windows_command(module_path, bazel_args):
-          arguments = ", ".join(map(powershell_literal, bazel_args))
+          # The test module can use file symlinks in external repositories and runfiles.
+          args = ["test", "--enable_runfiles", *bazel_args[1:]]
+          arguments = ", ".join(map(powershell_literal, args))
           script = "\n".join([
               "$$ErrorActionPreference = 'Stop'",
+              "$$ProgressPreference = 'SilentlyContinue'",
               "$$env:BAZEL_SH = Join-Path $$env:ProgramFiles 'Git/bin/bash.exe'",
               "$$bazelisk = Join-Path $$env:TEMP 'bazelisk.exe'",
               f"Invoke-WebRequest -UseBasicParsing '{bazelisk_release}/bazelisk-windows-amd64.exe' -OutFile $$bazelisk",
               f"Set-Location -LiteralPath {powershell_literal(str(module_path))}",
               f"$$bazelArgs = @({arguments})",
-              "& $$bazelisk --output_user_root=C:/b @bazelArgs",
+              "& $$bazelisk --output_user_root=C:/b --windows_enable_symlinks @bazelArgs",
               "exit $$LASTEXITCODE",
           ])
           encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")

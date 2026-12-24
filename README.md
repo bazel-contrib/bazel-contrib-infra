@@ -69,7 +69,7 @@ Bazel versions, flags, and targets come from the presubmit file.
 | `debian11` | `linux-small` | Pinned BazelCI Debian 11 image |
 | `ubuntu2204` | `linux-small` | Pinned BazelCI Ubuntu 22.04 image |
 | `macos` | `macos-medium` | Hosted macOS on Apple silicon |
-| `windows` | `windows-medium` | Hosted Windows on x86-64 |
+| `windows` | `windows-medium` | Hosted Windows on x86-64 with Bazel file symlinks and runfiles enabled |
 
 BazelCI resolves a Google Cloud project at import time and recognizes only its
 own Buildkite organizations. The bootstrap unsets the org slug for the parser
