@@ -8,9 +8,14 @@ locals {
     visibility           = "PUBLIC"
     allow_rebuilds       = true
     # Skip queued builds superseded by another commit on the same branch.
-    skip_intermediate_builds = false
+    skip_intermediate_builds               = false
+    skip_intermediate_builds_branch_filter = null
     # Cancel running builds superseded by another commit on the same branch.
-    cancel_intermediate_builds = false
+    cancel_intermediate_builds               = false
+    cancel_intermediate_builds_branch_filter = null
+    # Command step timeouts in minutes; null leaves pipeline defaults unmanaged.
+    default_timeout_in_minutes = null
+    maximum_timeout_in_minutes = null
     # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
     default_team_id = null
     # Create a GitHub App webhook for this repository through Buildkite.
@@ -124,6 +129,32 @@ locals {
       default_team_id = data.buildkite_team.everyone.id
       # Create a GitHub App webhook for this repository through Buildkite.
       create_webhook = true
+      # Cancel/skip superseded PR builds while keeping every main and release branch build.
+      skip_intermediate_builds                 = true
+      skip_intermediate_builds_branch_filter   = "* !main !release/*"
+      cancel_intermediate_builds               = true
+      cancel_intermediate_builds_branch_filter = "* !main !release/*"
+      # Guard against wedged Bazel or runner jobs on hosted agents.
+      default_timeout_in_minutes = 90
+      maximum_timeout_in_minutes = 120
+      provider_settings = {
+        # Build main pushes (scoped by branch_configuration = "main") without double-building PR branches.
+        build_branches = true
+        # Support rules_python's GitHub Merge Queue on main.
+        build_merge_group_checks_requested = true
+        cancel_when_merge_group_destroyed  = true
+        # Stop orphaned builds and prevent late events on closed/merged PRs.
+        cancel_deleted_branch_builds         = true
+        skip_builds_for_closed_pull_requests = true
+        # Skip draft PRs until ready for review; avoid duplicate builds for the same commit.
+        filter_enabled                                = true
+        filter_condition                              = "build.pull_request.draft != true"
+        build_pull_request_ready_for_review           = true
+        build_pull_request_reopened                   = true
+        skip_pull_request_builds_for_existing_commits = true
+        # Unused by rules_python; keep disabled on a public repo with fork PR builds enabled.
+        github_workflow_access_tokens_enabled = false
+      }
     }
     tar-bzl = {
       color       = "#D1C4E9"
@@ -244,21 +275,25 @@ data "buildkite_team" "everyone" {
 resource "buildkite_pipeline" "pipelines" {
   for_each = local.pipeline_settings
 
-  name                       = each.value.name
-  slug                       = each.key
-  description                = each.value.description
-  repository                 = each.value.repository
-  cluster_id                 = each.value.cluster_id
-  default_branch             = each.value.default_branch
-  branch_configuration       = each.value.branch_configuration
-  visibility                 = each.value.visibility
-  color                      = each.value.color
-  emoji                      = each.value.emoji
-  allow_rebuilds             = each.value.allow_rebuilds
-  skip_intermediate_builds   = each.value.skip_intermediate_builds
-  cancel_intermediate_builds = each.value.cancel_intermediate_builds
-  default_team_id            = each.value.default_team_id
-  provider_settings          = each.value.provider_settings
+  name                                     = each.value.name
+  slug                                     = each.key
+  description                              = each.value.description
+  repository                               = each.value.repository
+  cluster_id                               = each.value.cluster_id
+  default_branch                           = each.value.default_branch
+  branch_configuration                     = each.value.branch_configuration
+  visibility                               = each.value.visibility
+  color                                    = each.value.color
+  emoji                                    = each.value.emoji
+  allow_rebuilds                           = each.value.allow_rebuilds
+  skip_intermediate_builds                 = each.value.skip_intermediate_builds
+  skip_intermediate_builds_branch_filter   = each.value.skip_intermediate_builds_branch_filter
+  cancel_intermediate_builds               = each.value.cancel_intermediate_builds
+  cancel_intermediate_builds_branch_filter = each.value.cancel_intermediate_builds_branch_filter
+  default_timeout_in_minutes               = each.value.default_timeout_in_minutes
+  maximum_timeout_in_minutes               = each.value.maximum_timeout_in_minutes
+  default_team_id                          = each.value.default_team_id
+  provider_settings                        = each.value.provider_settings
   # Render bootstrap scripts into stored YAML so the target repos need no Buildkite files.
   steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
     # Preserve shell dollars through Buildkite's stored pipeline interpolation.
