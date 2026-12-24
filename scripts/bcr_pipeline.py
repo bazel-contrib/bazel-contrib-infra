@@ -241,6 +241,19 @@ def install_bazelisk(scratch, upstream):
     bazel.write_bytes(download(f"{BAZELISK}/bazelisk-{os_name}-{arch}{suffix}"))
     bazel.chmod(0o755)
     os.environ["PATH"] = str(scratch) + os.pathsep + os.environ["PATH"]
+    if os_name == "darwin":
+        # Bazel's macOS fleet prefers IPv6. The hosted Mac queue may have no
+        # route to the registry over IPv6, so let Java pick the address family.
+        startup_flags = upstream.common_startup_flags
+        build_flags = upstream.common_build_flags
+        upstream.common_startup_flags = lambda: [
+            flag for flag in startup_flags()
+            if flag != "--host_jvm_args=-Djava.net.preferIPv6Addresses=true"
+        ]
+        upstream.common_build_flags = lambda bep, platform: [
+            flag for flag in build_flags(bep, platform)
+            if flag != "--jvmopt=-Djava.net.preferIPv6Addresses"
+        ]
     if os_name == "windows":
         os.environ.setdefault("BAZEL_SH", str(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe"))
         startup_flags = upstream.common_startup_flags

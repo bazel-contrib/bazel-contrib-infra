@@ -79,7 +79,9 @@ and `validate_config` can accompany the test module. The adapter runs the
 `bcr_test_module` against the checkout. Anonymous-module tests and registry
 validation require the BCR service. Bazel's private cloud cache defaults,
 retry logging, and GCS index upload require its own infrastructure.
-Hosted jobs can still select a remote cache through their Bazel flags.
+Hosted jobs can still select a remote cache through their Bazel flags. On macOS,
+Java uses its normal address selection because Bazel's forced IPv6 preference
+can leave the hosted worker without a route to the registry.
 
 ## Use
 
