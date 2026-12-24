@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 from types import SimpleNamespace
@@ -160,6 +161,25 @@ class MacJDKTest(unittest.TestCase):
             adapter.install_macos_jdk(scratch, "17")
             self.assertEqual(os.environ["JAVA_HOME"], str(scratch / "jdk/Contents/Home"))
         download.assert_called_once_with(adapter.JDK17_MAC_ARM, adapter.JDK17_MAC_ARM_SHA256)
+
+
+class WindowsCheckoutTest(unittest.TestCase):
+    def test_restores_lf_and_honors_explicit_crlf_attributes(self):
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            subprocess.run(["git", "init", "-q"], check=True)
+            Path(".gitattributes").write_bytes(b"*.cmd text eol=crlf\n")
+            Path("BUILD.bazel").write_bytes(b"# generated\n")
+            Path("test.cmd").write_bytes(b"echo test\n")
+            subprocess.run(["git", "-c", "core.autocrlf=false", "add", "."], check=True, capture_output=True)
+            Path("BUILD.bazel").unlink()
+            Path("test.cmd").unlink()
+            subprocess.run([
+                "git", "-c", "core.autocrlf=true", "checkout-index", "--force", "--all",
+            ], check=True, capture_output=True)
+            self.assertEqual(Path("BUILD.bazel").read_bytes(), b"# generated\r\n")
+            adapter.normalize_windows_checkout()
+            self.assertEqual(Path("BUILD.bazel").read_bytes(), b"# generated\n")
+            self.assertEqual(Path("test.cmd").read_bytes(), b"echo test\r\n")
 
 
 if __name__ == "__main__":

@@ -308,6 +308,32 @@ def select_xcode(upstream, task):
     raise ValueError(f"Xcode {requested} is unavailable on the hosted image")
 
 
+def normalize_windows_checkout():
+    # BCR starts from a source archive, while hosted Git for Windows may
+    # materialize CRLF. Restore only files Git converted from LF without an
+    # explicit CRLF attribute. Checkout-index temp files avoid the stat cache
+    # skipping files that are clean under the current autocrlf setting.
+    paths = []
+    records = subprocess.check_output(["git", "ls-files", "--eol", "-z"])
+    for record in records.split(b"\0"):
+        eol, _, path = record.partition(b"\t")
+        if eol.startswith(b"i/lf") and b"w/crlf" in eol and b"eol=crlf" not in eol:
+            paths.append(path)
+    if not paths:
+        return
+
+    checkouts = subprocess.check_output(
+        [
+            "git", "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+            "checkout-index", "--temp", "--stdin", "-z",
+        ],
+        input=b"\0".join(paths) + b"\0",
+    )
+    for record in checkouts.rstrip(b"\0").split(b"\0"):
+        temporary, path = record.split(b"\t", 1)
+        Path(os.fsdecode(temporary)).replace(os.fsdecode(path))
+
+
 def install_bazelisk(scratch, upstream):
     machine = host_platform.machine().lower()
     arch = "arm64" if machine in {"arm64", "aarch64"} else "amd64"
@@ -332,6 +358,7 @@ def install_bazelisk(scratch, upstream):
             if flag != "--jvmopt=-Djava.net.preferIPv6Addresses"
         ]
     if os_name == "windows":
+        normalize_windows_checkout()
         # Hosted Git for Windows supplies Bash. Native file symlinks and
         # runfiles match the checkout-based smoke tests on the other hosts.
         os.environ.setdefault("BAZEL_SH", str(Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe"))
