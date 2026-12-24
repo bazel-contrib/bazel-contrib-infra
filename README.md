@@ -5,6 +5,8 @@ OpenTofu configuration for [bazel-contrib on Buildkite](https://buildkite.com/ba
 ## Configuration
 
 - `main.tf`: organization settings; IP policies are unmanaged.
+- `cluster_*.tf`: per-project dedicated clusters, hosted queues, and default
+  queues; cluster secrets and maintainers are managed outside OpenTofu.
 - `pipelines.tf`: shared defaults, repository settings, team lookup, and webhooks.
 - `pipelines/*.yml`: bootstrap templates, named after each pipeline slug.
 - `pipelines/bazelci.yq`: buildtools presubmit-to-Buildkite transform.
@@ -69,6 +71,8 @@ organization administrator API token authorized for `bazel-contrib` with:
 
 - `graphql`
 - `read_pipelines` and `write_pipelines`
+- `read_clusters` (and `write_clusters` only for REST-backed cluster/queue
+  updates; omit `read_secrets_details` and `write_secrets`)
 - `read_organization_settings` and `write_organization_settings`
 
 Set `BUILDKITE_API_TOKEN` through your credential manager or shell environment,
@@ -126,4 +130,7 @@ in Buildkite before running builds.
 
 - [Authentication](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/index.md)
 - [Organization settings](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/organization.md)
+- [Clusters](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster.md)
+- [Cluster queues](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_queue.md)
+- [Cluster default queue](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_default_queue.md)
 - [Pipelines](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/pipeline.md)
