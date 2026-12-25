@@ -13,6 +13,15 @@ Repository entries override shared defaults; nested `provider_settings` merge
 individually. Each pipeline specifies its own color and emoji. Comments explain
 less obvious settings using the provider documentation linked below.
 
+Third-party fork PR builds and GitHub workflow access tokens are disabled by
+default. `rules_python` opts into fork builds with an approval step before
+checkout. Its trusted-contributor `presubmit-auto-run` label skips that step.
+
+The shared defaults skip queued builds and cancel running builds superseded on
+the same branch, except for the default branch and `release/*`. They cancel
+builds on deleted branches and ignore closed PR events and duplicate PR builds.
+Command steps default to 90 minutes with a 120-minute maximum.
+
 `rules-lint` runs `.buildkite/pipeline.py` from its repository. Its team access and
 repository webhook are managed outside this configuration.
 

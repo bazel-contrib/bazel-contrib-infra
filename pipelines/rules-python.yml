@@ -1,6 +1,7 @@
 steps:
   - block: ":shield: Approve fork PR build"
     key: fork-approval
+    blocked_state: running
     prompt: >-
       Review this forked pull request before unblocking the build. Add the
       `presubmit-auto-run` label for trusted contributors to skip manual
