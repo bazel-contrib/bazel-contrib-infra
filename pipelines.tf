@@ -184,7 +184,7 @@ locals {
       color       = "#C6DBEF"
       emoji       = ":yaml:"
       name        = "yq.bzl"
-      description = "Rehearse BCR presubmit on Linux, macOS, and Windows"
+      description = "Run the BCR presubmit for yq.bzl on Linux, macOS, and Windows"
       repository  = "https://github.com/bazel-contrib/yq.bzl.git"
     }
     jq-bzl = {
