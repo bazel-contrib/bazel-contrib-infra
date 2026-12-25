@@ -115,6 +115,10 @@ locals {
       name        = "rules_lint"
       description = "Run static analysis tools with Bazel"
       repository  = "https://github.com/bazel-contrib/rules_lint.git"
+      provider_settings = {
+        # Run postsubmit checks on the inherited main branch filter.
+        build_branches = true
+      }
     }
     rules-python = {
       color       = "#3776AB"
