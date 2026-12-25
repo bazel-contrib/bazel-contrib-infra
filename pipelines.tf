@@ -109,21 +109,10 @@ locals {
   pipelines = {
     rules-lint = {
       color       = "#FFDAB9"
-      emoji       = ":ladybug:"
+      emoji       = ":broom:"
       name        = "rules_lint"
       description = "Run static analysis tools with Bazel"
       repository  = "https://github.com/bazel-contrib/rules_lint.git"
-    }
-    buildtools = {
-      color       = "#B3E5FC"
-      emoji       = ":wrench:"
-      name        = "buildtools"
-      description = "Build and test Bazel buildtools"
-      repository  = "https://github.com/bazel-contrib/buildtools.git"
-      # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
-      default_team_id = data.buildkite_team.everyone.id
-      # Create a GitHub App webhook for this repository through Buildkite.
-      create_webhook = true
     }
     rules-python = {
       color       = "#3776AB"
@@ -138,7 +127,7 @@ locals {
     }
     tar-bzl = {
       color       = "#D1C4E9"
-      emoji       = ":package:"
+      emoji       = ":file_cabinet:"
       name        = "tar.bzl"
       description = "Build and test Bazel tar archive rules"
       repository  = "https://github.com/bazel-contrib/tar.bzl.git"
@@ -149,8 +138,99 @@ locals {
     }
   }
 
+  # BCR tasks may run setup and post-processing commands from the checkout.
+  # Build automatically only on the repository's default branch.
+  bcr_pipeline_defaults = {
+    pipeline_template = "bcr-presubmit"
+    default_team_id   = data.buildkite_team.everyone.id
+    create_webhook    = true
+    provider_settings = {
+      build_branches                        = true
+      build_pull_requests                   = false
+      build_pull_request_forks              = false
+      github_workflow_access_tokens_enabled = false
+    }
+  }
+
+  bcr_pipelines = {
+    buildtools = {
+      color                  = "#B3E5FC"
+      emoji                  = ":toolbox:"
+      name                   = "buildtools"
+      description            = "Build and test Bazel buildtools"
+      repository             = "https://github.com/bazel-contrib/buildtools.git"
+      bazelci_project_config = ".bazelci/presubmit.yml"
+    }
+    yq-bzl = {
+      color       = "#C6DBEF"
+      emoji       = ":yaml:"
+      name        = "yq.bzl"
+      description = "Rehearse BCR presubmit on Linux, macOS, and Windows"
+      repository  = "https://github.com/bazel-contrib/yq.bzl.git"
+    }
+    jq-bzl = {
+      color       = "#D5E8D4"
+      emoji       = ":json:"
+      name        = "jq.bzl"
+      description = "Run the BCR presubmit for the Bazel jq rules"
+      repository  = "https://github.com/bazel-contrib/jq.bzl.git"
+    }
+    rules-oci = {
+      color       = "#FFF2CC"
+      emoji       = ":oci:"
+      name        = "rules_oci"
+      description = "Run the BCR presubmit for Bazel OCI image rules"
+      repository  = "https://github.com/bazel-contrib/rules_oci.git"
+    }
+  }
+
+  # Each checkout supplies its own presubmit matrix, targets, flags, and working
+  # directories at build time.
+  additional_bcr_repositories = {
+    "bazel-gazelle"                = { branch = "master", emoji = ":deer:" }
+    "bazel-lib"                    = { branch = "main", emoji = ":books:" }
+    "bazel_features"               = { branch = "main", emoji = ":sparkles:" }
+    "jdk_catalog"                  = { branch = "main", emoji = ":coffee:" }
+    "rules-template"               = { branch = "main", emoji = ":clipboard:" }
+    "rules_aws"                    = { branch = "main", emoji = ":aws:" }
+    "rules_bazel_integration_test" = { branch = "main", emoji = ":test_tube:" }
+    "rules_d"                      = { branch = "main", emoji = ":large_blue_diamond:" }
+    "rules_devicetree"             = { branch = "main", emoji = ":deciduous_tree:" }
+    "rules_distroless"             = { branch = "main", emoji = ":feather:" }
+    "rules_foreign_cc"             = { branch = "main", emoji = ":gear:" }
+    "rules_fuzzing"                = { branch = "main", emoji = ":game_die:" }
+    "rules_jvm"                    = { branch = "main", emoji = ":electric_plug:" }
+    "rules_nodejs"                 = { branch = "main", emoji = ":nodejs:" }
+    "rules_ruby"                   = { branch = "main", emoji = ":ruby:" }
+    "rules_runfiles_group"         = { branch = "main", emoji = ":open_file_folder:" }
+    "rules_scala"                  = { branch = "master", emoji = ":scala:" }
+  }
+
+  # Hosted macOS images do not include the local JDK required by these jobs.
+  bcr_macos_jdks = {
+    rules_jvm = "17"
+  }
+
+  additional_bcr_pipelines = {
+    for repository, settings in local.additional_bcr_repositories :
+    replace(replace(repository, "_", "-"), ".", "-") => {
+      name                 = repository
+      description          = "Run the BCR presubmit for ${repository}"
+      repository           = "https://github.com/bazel-contrib/${repository}.git"
+      color                = "#DDE9F6"
+      emoji                = settings.emoji
+      default_branch       = settings.branch
+      branch_configuration = settings.branch
+      bcr_macos_jdk        = lookup(local.bcr_macos_jdks, repository, "")
+    }
+  }
+
+  configured_bcr_pipelines = {
+    for slug, repository in merge(local.bcr_pipelines, local.additional_bcr_pipelines) : slug => merge(local.bcr_pipeline_defaults, repository)
+  }
+
   pipeline_settings = {
-    for slug, settings in local.pipelines : slug => merge(local.pipeline_defaults, settings, {
+    for slug, settings in merge(local.pipelines, local.configured_bcr_pipelines) : slug => merge(local.pipeline_defaults, settings, {
       provider_settings = merge(local.pipeline_defaults.provider_settings, try(settings.provider_settings, {}))
     })
   }
@@ -179,10 +259,12 @@ resource "buildkite_pipeline" "pipelines" {
   cancel_intermediate_builds = each.value.cancel_intermediate_builds
   default_team_id            = each.value.default_team_id
   provider_settings          = each.value.provider_settings
-  # Render the shared presubmit transform into bootstrap YAML before sending it to Buildkite.
-  steps = chomp(templatefile("${path.module}/pipelines/${each.key}.yml", {
-    # Buildkite expands dollars in stored commands before the shell invokes yq.
-    presubmit_expression = indent(8, replace(chomp(file("${path.module}/pipelines/bazelci.yq")), "$", "$$"))
+  # Render bootstrap scripts into stored YAML so the target repos need no Buildkite files.
+  steps = chomp(templatefile("${path.module}/pipelines/${try(each.value.pipeline_template, each.key)}.yml", {
+    # Preserve shell dollars through Buildkite's stored pipeline interpolation.
+    bcr_macos_jdk          = try(each.value.bcr_macos_jdk, "")
+    bcr_pipeline           = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
+    bazelci_project_config = try(each.value.bazelci_project_config, "")
   }))
 
   lifecycle {

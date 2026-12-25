@@ -1,0 +1,23 @@
+steps:
+  - label: ":pipeline: Expand ${bazelci_project_config != "" ? "BazelCI" : "BCR"} presubmit"
+    key: setup
+    timeout_in_minutes: 10
+%{ if bcr_macos_jdk != "" }
+    env:
+      BCR_MACOS_JDK: "${bcr_macos_jdk}"
+%{ endif }
+    agents:
+      queue: linux-small
+    command: |
+      set -euo pipefail
+      scratch="$$(mktemp -d)"
+      trap 'rm -rf "$$scratch"' EXIT
+      apt-get -o Acquire::Retries=3 update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y -qq --no-install-recommends python3-venv
+      python3 -m venv "$$scratch/venv"
+      "$$scratch/venv/bin/python" -m pip --disable-pip-version-check -q install PyYAML==6.0.5 requests==2.34.2
+      cat > "$$scratch/bcr_pipeline.py" <<'PY'
+      ${bcr_pipeline}
+      PY
+      "$$scratch/venv/bin/python" "$$scratch/bcr_pipeline.py" generate%{ if bazelci_project_config != "" } "${bazelci_project_config}"%{ endif } > "$$scratch/pipeline.json"
+      buildkite-agent pipeline upload --no-interpolation "$$scratch/pipeline.json"
