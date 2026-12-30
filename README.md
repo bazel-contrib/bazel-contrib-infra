@@ -15,7 +15,9 @@ less obvious settings using the provider documentation linked below.
 
 Third-party fork PR builds and GitHub workflow access tokens are disabled by
 default. `rules_python` opts into fork builds with an approval step before
-checkout. Its trusted-contributor `presubmit-auto-run` label skips that step.
+checkout. Its trusted-contributor `presubmit-auto-run` label skips that step
+and starts a fresh build for blocked fork PRs or draft PRs while filtering out
+unrelated label changes.
 
 The shared defaults skip queued builds and cancel running builds superseded on
 the same branch, except for the default branch and `release/*`. They cancel
