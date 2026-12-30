@@ -126,6 +126,12 @@ locals {
       name        = "rules_python"
       description = "Build and test Bazel Python rules"
       repository  = "https://github.com/bazel-contrib/rules_python.git"
+      cluster_id  = buildkite_cluster.rules_python.id
+      # Build main pushes so postsubmit builds can warm BuildBuddy caches using a
+      # main-only secret policy (fork PRs stay prefixed via pipeline_defaults).
+      provider_settings = {
+        build_branches = true
+      }
       # Initial team gets Manage Build and Read access; null leaves imported access unchanged.
       default_team_id = data.buildkite_team.everyone.id
       # Create a GitHub App webhook for this repository through Buildkite.
@@ -291,6 +297,13 @@ resource "buildkite_pipeline" "pipelines" {
     bcr_pipeline           = indent(6, replace(chomp(file("${path.module}/scripts/bcr_pipeline.py")), "$", "$$"))
     bazelci_project_config = try(each.value.bazelci_project_config, "")
   }))
+
+  # Wait until dedicated cluster queues and default queues exist before
+  # switching pipelines.
+  depends_on = [
+    buildkite_cluster_default_queue.rules_python,
+    buildkite_cluster_queue.rules_python_linux_medium,
+  ]
 
   lifecycle {
     prevent_destroy = true
