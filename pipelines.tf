@@ -144,12 +144,33 @@ locals {
         cancel_when_merge_group_destroyed  = true
         # The stored rules-python bootstrap gates forks before checkout.
         build_pull_request_forks = true
-        # Draft PRs need the trusted label. Preserve branch and merge queue builds.
-        filter_enabled                      = true
-        filter_condition                    = "build.pull_request.id == null || !build.pull_request.draft || (build.pull_request.labels != null && build.pull_request.labels includes 'presubmit-auto-run')"
-        build_pull_request_labels_changed   = true
-        build_pull_request_ready_for_review = true
-        build_pull_request_reopened         = true
+        # Rebuild when `presubmit-auto-run` is added (unblocking fork PRs and starting
+        # draft PRs) instead of skipping because the blocked `opened` build already exists.
+        # Safe without existing-commit deduplication because branch builds only run on `main`.
+        build_pull_request_labels_changed             = true
+        build_pull_request_ready_for_review           = true
+        build_pull_request_reopened                   = true
+        skip_pull_request_builds_for_existing_commits = false
+        filter_enabled                                = true
+        # Allow non-PR builds and non-draft (or `presubmit-auto-run` labeled) PRs.
+        # On `pull_request` label events, only build when `presubmit-auto-run` is added
+        # to a fork or draft PR so other label edits do not cancel running builds.
+        filter_condition = chomp(<<-EOT
+          (
+            build.pull_request.id == null ||
+            !build.pull_request.draft ||
+            (build.pull_request.labels != null && build.pull_request.labels includes 'presubmit-auto-run')
+          ) && (
+            build.source_event != 'pull_request' ||
+            (build.source_action != 'labeled' && build.source_action != 'unlabeled') ||
+            (
+              build.source_action == 'labeled' &&
+              build.pull_request.label == 'presubmit-auto-run' &&
+              (build.pull_request.repository.fork == true || build.pull_request.draft == true)
+            )
+          )
+        EOT
+        )
       }
     }
     tar-bzl = {
