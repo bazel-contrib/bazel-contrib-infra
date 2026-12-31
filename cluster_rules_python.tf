@@ -42,6 +42,25 @@ resource "buildkite_cluster_queue" "rules_python_linux_medium" {
   }
 }
 
+# Queue keys match the platform jobs emitted by rules_python's pipeline.
+resource "buildkite_cluster_queue" "rules_python_macos_medium" {
+  cluster_id  = buildkite_cluster.rules_python.id
+  key         = "macos-medium"
+  description = "Apple silicon hosted queue for macOS artifact builds"
+
+  hosted_agents = {
+    instance_shape = "MACOS_ARM64_M4_6X28"
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+# The Buildkite provider does not accept hosted Windows instance shapes.
+# Provision windows-medium (WINDOWS_AMD64_4X16) through Buildkite's queues API
+# before routing rules_python builds to this cluster.
+
 # Ensures the `setup` step (which omits `agents.queue`) lands on `linux-small`.
 resource "buildkite_cluster_default_queue" "rules_python" {
   cluster_id = buildkite_cluster.rules_python.id

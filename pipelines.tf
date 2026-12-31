@@ -324,6 +324,7 @@ resource "buildkite_pipeline" "pipelines" {
   depends_on = [
     buildkite_cluster_default_queue.rules_python,
     buildkite_cluster_queue.rules_python_linux_medium,
+    buildkite_cluster_queue.rules_python_macos_medium,
   ]
 
   lifecycle {
