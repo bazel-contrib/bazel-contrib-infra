@@ -90,7 +90,7 @@ files to LF by default to match BCR archives and respect explicit
 `.gitattributes` line endings.
 Keep platforms, flags, targets, and version matrices in the tested repository.
 Verify the initial build against a concrete default-branch commit and check the
-managed GitHub webhook before counting the repository as covered. The infra
+managed GitHub webhook before counting the repository as covered. The validation
 workflow runs the adapter regression tests alongside OpenTofu validation.
 
 ## Use
