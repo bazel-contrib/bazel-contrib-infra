@@ -59,7 +59,7 @@ run jobs.
 
 ## When a run fails or skips
 
-Open **Actions → Infrastructure** and open the run's summary. If it says a newer
+Open **Actions → Apply** and open the run's summary. If it says a newer
 commit superseded this run, check the run for the SHA shown in the summary. If
 there is no successful apply for the current commit, ask a repository maintainer
 to check for validation failures, canceled jobs, or a disabled apply setting.

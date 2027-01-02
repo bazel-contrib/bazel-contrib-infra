@@ -127,7 +127,7 @@ def check_plan(plan):
 def apply(env):
     sha = env.get("GITHUB_SHA")
     if not sha:
-        raise Refusal("Start this job from the Infrastructure workflow on main.")
+        raise Refusal("Start this job from the Apply workflow on main.")
     if run(["git", "rev-parse", "HEAD"], "Could not read the checkout commit.").strip() != sha:
         raise Refusal(
             "The checkout does not match the workflow commit. "
@@ -135,7 +135,7 @@ def apply(env):
         )
     tip = main_tip()
     if tip != sha:
-        summary(f"Skipped {sha} because main is now {tip}. Check the Infrastructure run for {tip}.")
+        summary(f"Skipped {sha} because main is now {tip}. Check the Apply run for {tip}.")
         return
     if not env.get("BUILDKITE_API_TOKEN"):
         raise Refusal(
@@ -175,7 +175,7 @@ def apply(env):
         if tip != sha:
             summary(
                 f"Skipped {sha} after planning because main is now {tip}. "
-                f"Check the Infrastructure run for {tip}."
+                f"Check the Apply run for {tip}."
             )
             return
         summary(f"Applying the saved plan for {sha}.")

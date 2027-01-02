@@ -1,8 +1,6 @@
-name: Infrastructure
+name: Apply
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -11,30 +9,12 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: opentofu/setup-opentofu@9d84900f3238fab8cd84ce47d658d25dd008be2f # v1
-        with:
-          tofu_version: 1.13.10
-          tofu_wrapper: false
-      - run: tofu fmt -check -recursive
-      - run: tofu init -backend=false -input=false -lockfile=readonly
-      - run: tofu validate -no-color
-      - name: Test the hosted BazelCI adapter
-        run: |
-          python3 -m venv "$RUNNER_TEMP/bcr-tests"
-          "$RUNNER_TEMP/bcr-tests/bin/python" -m pip install PyYAML==6.0.5 requests==2.34.2
-          "$RUNNER_TEMP/bcr-tests/bin/python" -m unittest discover -s scripts -p test_bcr_pipeline.py
+    uses: ./.github/workflows/validate.yml
 
   apply:
     needs: validate
     if: >-
-      github.event_name == 'push' &&
       github.repository == 'bazel-contrib/bazel-contrib-infra' &&
-      github.ref == 'refs/heads/main' &&
       github.ref_protected &&
       vars.AUTO_APPLY_ENABLED == 'true'
     runs-on: ubuntu-24.04
@@ -57,7 +37,7 @@ jobs:
           tofu_version: 1.13.10
           tofu_wrapper: false
       # Backend identity and recovery must be supplied by an approved activation change.
-      # No provider or backend credentials are made available to the PR job.
+      # No provider or backend credentials are made available to the validate job.
       - name: Apply reviewed default-branch revision
         env:
           GH_TOKEN: ${{ github.token }}
