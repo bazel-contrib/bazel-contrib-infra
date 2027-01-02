@@ -147,4 +147,5 @@ tofu validate
 - [Clusters](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster.md)
 - [Cluster queues](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_queue.md)
 - [Cluster default queue](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_default_queue.md)
+- [Cluster maintainers](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_maintainer.md)
 - [Pipelines](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/pipeline.md)
