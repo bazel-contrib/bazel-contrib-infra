@@ -5,8 +5,8 @@ OpenTofu configuration for [bazel-contrib on Buildkite](https://buildkite.com/ba
 ## Configuration
 
 - `main.tf`: organization settings; IP policies are unmanaged.
-- `cluster_*.tf`: per-project dedicated clusters, hosted queues, and default
-  queues; cluster secrets and maintainers are managed outside OpenTofu.
+- `cluster_*.tf`: per-project dedicated clusters, hosted queues, default
+  queues, and maintainers; cluster secrets are managed outside OpenTofu.
 - `pipelines.tf`: shared defaults, repository settings, team lookup, and webhooks.
 - `pipelines/*.yml`: dedicated and shared bootstrap templates.
 - `imports.tf`: declarative imports identifying the organization and `rules-lint` pipeline.
@@ -147,4 +147,5 @@ tofu validate
 - [Clusters](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster.md)
 - [Cluster queues](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_queue.md)
 - [Cluster default queue](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_default_queue.md)
+- [Cluster maintainers](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_maintainer.md)
 - [Pipelines](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/pipeline.md)

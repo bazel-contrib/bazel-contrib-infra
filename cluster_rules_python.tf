@@ -70,3 +70,26 @@ resource "buildkite_cluster_default_queue" "rules_python" {
     prevent_destroy = true
   }
 }
+
+locals {
+  # RulesPython cluster maintainers. Always set `uuid`; `email` is optional
+  # documentation for readability (omit it to avoid publishing an email).
+  # Look up a UUID with the `bk` CLI (requires a token with `graphql` scope):
+  #   # Your own UUID:
+  #   bk api --file <(echo 'query Me { viewer { user { uuid email } } }')
+  #   # Any active bazel-contrib org member by email:
+  #   bk api --file <(echo 'query Member { organization(slug: "bazel-contrib") { members(first: 1, email: "user@example.com") { edges { node { user { uuid name email } } } } } }')
+  rules_python_cluster_maintainers = [
+    {
+      email = "richardlev@gmail.com"
+      uuid  = "01860977-8396-4ce7-bfe2-8af2c2340695"
+    },
+  ]
+}
+
+resource "buildkite_cluster_maintainer" "rules_python" {
+  for_each = toset([for m in local.rules_python_cluster_maintainers : m.uuid])
+
+  cluster_uuid = buildkite_cluster.rules_python.uuid
+  user_uuid    = each.value
+}
