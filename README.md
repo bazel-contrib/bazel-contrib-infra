@@ -5,10 +5,12 @@ OpenTofu configuration for [bazel-contrib on Buildkite](https://buildkite.com/ba
 ## Configuration
 
 - `main.tf`: organization settings; IP policies are unmanaged.
+- `users.tf`: shared user definitions.
 - `cluster_*.tf`: per-project dedicated clusters, hosted queues, default
   queues, and maintainers; cluster secrets are managed outside OpenTofu.
 - `pipelines.tf`: shared defaults, repository settings, team lookup, and webhooks.
 - `pipelines/*.yml`: dedicated and shared bootstrap templates.
+- `team_*.tf`: per-project teams, pipeline access, and member rosters.
 - `imports.tf`: declarative imports identifying the organization and `rules-lint` pipeline.
 
 Repository entries override shared defaults; nested `provider_settings` merge
@@ -32,8 +34,17 @@ repository webhook are managed outside this configuration.
 To add a pipeline, add a repository entry to `local.pipelines` and a matching
 `pipelines/<slug>.yml` bootstrap template. Set `default_team_id` for creation and
 `create_webhook = true` to manage its GitHub App webhook. The initial team gets
-Manage Build and Read access; further team associations require separate management.
-The Buildkite GitHub App must have access to repositories with managed webhooks.
+Manage Build and Read access; add other teams in `team_*.tf`. The Buildkite
+GitHub App must have access to repositories with managed webhooks.
+
+## Teams
+
+Each `team_*.tf` file defines a Buildkite team, its pipeline access, and its
+member roster. The built-in `everyone` team stays unmanaged.
+
+Organization invitations stay outside OpenTofu. Invite a user to
+`bazel-contrib` and wait for acceptance before adding them, or apply fails to
+create the membership. Team management uses the existing `graphql` scope.
 
 ## Shared BazelCI presubmit pipelines
 
@@ -149,3 +160,6 @@ tofu validate
 - [Cluster default queue](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_default_queue.md)
 - [Cluster maintainers](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/cluster_maintainer.md)
 - [Pipelines](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/pipeline.md)
+- [Pipeline teams](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/pipeline_team.md)
+- [Teams](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/team.md)
+- [Team members](https://github.com/buildkite/terraform-provider-buildkite/blob/v1.48.0/docs/resources/team_member.md)
